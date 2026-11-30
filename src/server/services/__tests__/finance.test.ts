@@ -68,6 +68,18 @@ describe("finance ledger", () => {
 
     const manual = must(await createEntry(db, ctx, { kind: "EXPENSE", entryDate: "2026-05-02", amountPaise: 50 }));
     expect((await deleteEntry(db, ctx, manual.id)).ok).toBe(true);
+
+    // Rows from the Notion import can be removed like manual ones.
+    await db.insert(schema.ledgerEntries).values({
+      id: "imported-1",
+      orgId: "default",
+      kind: "EXPENSE",
+      entryDate: "2026-05-03",
+      amountPaise: 100,
+      sourceType: "IMPORT",
+      sourceId: "notion:transactions:x",
+    });
+    expect((await deleteEntry(db, ctx, "imported-1")).ok).toBe(true);
   });
 
   it("backfill is idempotent on empty payments", async () => {

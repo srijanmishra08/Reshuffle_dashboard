@@ -25,7 +25,7 @@ Phases 0 to 8 are built, merged and deployed. The "done when" boxes inside each 
 | Phase | State | Notes |
 |---|---|---|
 | 0. Foundations and lockdown | Done | Auth, Drizzle on Supabase Postgres, tests, CI file, Settings. Migrations now run on every production deploy. |
-| 1. CRM core | Done | Companies, contacts, interactions, meetings, follow-ups. Notion import built; a run on the real export is not recorded. |
+| 1. CRM core | Done | Companies, contacts, interactions, meetings, follow-ups. Notion import built for clients, meetings, leads, goals, transactions and events; a run on the real export is not recorded. |
 | 2. Documents, invoices, work orders | Built | GST engine, numbering, immutable snapshots, PDFs, payments, credit notes, work orders, letters, daily overdue cron. CA sign-off on the sample PDF is not recorded. |
 | 3. Sales pipeline and Scope Maker | Built | Deal board (lead entry by typed name, modules as SKUs, stage labels follow the sales process), diagnosis, scope versions, public accept link, convert to project. |
 | 4. People documents | Built | People with encrypted PAN and bank, salary slips (ADMIN only), offer letters. |

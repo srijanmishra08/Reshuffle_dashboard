@@ -230,12 +230,12 @@ function LedgerTab() {
             <td className="px-3 py-2">{r.entryDate}</td>
             <td className="px-3 py-2">{r.description || (r.sourceType === "PAYMENT" ? "Invoice payment" : "")}</td>
             <td className="px-3 py-2">{categoryName(r.categoryId)}</td>
-            <td className="px-3 py-2 text-xs text-slate-500">{r.sourceType === "MANUAL" ? "Manual" : "Automatic"}</td>
+            <td className="px-3 py-2 text-xs text-slate-500">{r.sourceType === "MANUAL" ? "Manual" : r.sourceType === "IMPORT" ? "Imported" : "Automatic"}</td>
             <td className={`px-3 py-2 text-right ${r.kind === "INCOME" ? "text-emerald-700" : "text-rose-700"}`}>
               {r.kind === "INCOME" ? "+" : "−"}{formatINR(r.amountPaise)}
             </td>
             <td className="px-3 py-2 text-right">
-              {r.sourceType === "MANUAL" ? <button onClick={() => void remove(r.id)} className="rounded border border-rose-300 px-2 py-0.5 text-xs text-rose-700">Delete</button> : null}
+              {r.sourceType === "MANUAL" || r.sourceType === "IMPORT" ? <button onClick={() => void remove(r.id)} className="rounded border border-rose-300 px-2 py-0.5 text-xs text-rose-700">Delete</button> : null}
             </td>
           </tr>
         ))}

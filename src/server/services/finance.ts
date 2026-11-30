@@ -88,7 +88,7 @@ export async function listEntries(db: Db, ctx: ServiceContext, rawQuery: unknown
   return ok(rows);
 }
 
-/** Only manual entries can be deleted. Automatic ones follow the payment or payout they came from. */
+/** Manual and imported entries can be deleted. Automatic ones follow the payment or payout they came from. */
 export async function deleteEntry(db: Db, ctx: ServiceContext, id: string) {
   const rows = await db
     .select()
@@ -97,7 +97,7 @@ export async function deleteEntry(db: Db, ctx: ServiceContext, id: string) {
     .limit(1);
   const entry = rows[0];
   if (!entry) return fail("NOT_FOUND", "Entry not found");
-  if (entry.sourceType !== "MANUAL") return fail("CONFLICT", "Automatic entries cannot be deleted");
+  if (entry.sourceType !== "MANUAL" && entry.sourceType !== "IMPORT") return fail("CONFLICT", "Automatic entries cannot be deleted");
   await db.delete(ledgerEntries).where(eq(ledgerEntries.id, id));
   await audit(db, ctx, "deleted", id);
   return ok({ id });

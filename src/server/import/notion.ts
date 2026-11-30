@@ -1,6 +1,7 @@
 import { and, eq, isNull } from "drizzle-orm";
 import type { Db } from "@/server/db/client";
 import { schema } from "@/server/db/client";
+import { importNotionExtras, type ExtraKind } from "./notion-extras";
 
 /**
  * One-time import from a Notion "Markdown & CSV" export.
@@ -8,7 +9,8 @@ import { schema } from "@/server/db/client";
  * so re-running updates instead of duplicating. Never logs names or contact details.
  */
 
-export type ImportKind = "clients" | "meetings";
+export type ImportKind = "clients" | "meetings" | ExtraKind;
+export const importKinds: ImportKind[] = ["clients", "meetings", "leads", "goals", "transactions", "events"];
 
 export type KindReport = {
   created: number;
@@ -79,7 +81,7 @@ export function parseCsv(input: string): string[][] {
   return rows;
 }
 
-const normaliseHeader = (value: string) => value.toLowerCase().replace(/[^a-z0-9]/g, "");
+export const normaliseHeader = (value: string) => value.toLowerCase().replace(/[^a-z0-9]/g, "");
 
 export type RecordRow = Record<string, string>;
 
@@ -97,7 +99,7 @@ export function toRecords(csv: string): RecordRow[] {
   });
 }
 
-function pick(record: RecordRow, aliases: string[]): string {
+export function pick(record: RecordRow, aliases: string[]): string {
   for (const alias of aliases) {
     const value = record[alias];
     if (value) return value;
@@ -109,16 +111,16 @@ function toBool(value: string): boolean {
   return ["yes", "true", "checked", "1", "✓", "✅"].includes(value.trim().toLowerCase());
 }
 
-function slug(value: string): string {
+export function slug(value: string): string {
   return value.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 }
 
 /** Notion exports suffix names with relation ids like "Name (https://www.notion.so/...)". */
-function cleanRelation(value: string): string {
+export function cleanRelation(value: string): string {
   return value.replace(/\s*\(https?:\/\/[^)]*\)/g, "").trim();
 }
 
-const emptyReport = (): KindReport => ({ created: 0, updated: 0, skipped: 0, warnings: [] });
+export const emptyReport = (): KindReport => ({ created: 0, updated: 0, skipped: 0, warnings: [] });
 
 // ---------------------------------------------------------------------------
 // Import
@@ -129,11 +131,19 @@ export type ImportInput = Partial<Record<ImportKind, string>>;
 export async function importNotion(
   db: Db,
   input: ImportInput,
-  options: { dryRun: boolean; orgId?: string }
+  options: { dryRun: boolean; orgId?: string; goalMonth?: string }
 ): Promise<ImportReport> {
   const orgId = options.orgId ?? "default";
   const dryRun = options.dryRun;
-  const report: ImportReport = { clients: emptyReport(), meetings: emptyReport(), dryRun };
+  const report: ImportReport = {
+    clients: emptyReport(),
+    meetings: emptyReport(),
+    leads: emptyReport(),
+    goals: emptyReport(),
+    transactions: emptyReport(),
+    events: emptyReport(),
+    dryRun,
+  };
   const { companies, contacts, meetings } = schema;
 
   // --- clients -> companies + contacts -------------------------------------
@@ -284,6 +294,14 @@ export async function importNotion(
         }
       }
     }
+  }
+
+  // --- parts 2 to 6: leads, goals, transactions, events -------------------------
+  // Runs after clients so leads and transactions can link to the companies just written.
+  const { leads, goals, transactions, events } = input;
+  if (leads || goals || transactions || events) {
+    const extras = await importNotionExtras(db, { leads, goals, transactions, events }, { dryRun, orgId, goalMonth: options.goalMonth });
+    Object.assign(report, extras);
   }
 
   return report;
