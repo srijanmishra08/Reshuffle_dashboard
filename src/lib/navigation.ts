@@ -1,5 +1,6 @@
 import type { LucideIcon } from "lucide-react";
 import {
+  BellRing,
   Boxes,
   Briefcase,
   Building2,
@@ -55,7 +56,8 @@ export const departments: Department[] = [
     icon: Handshake,
     items: [
       { title: "Record sales", href: "/sales", description: "Add a new lead and how to reach them.", icon: Handshake },
-      { title: "Outreach", href: "/outreach", description: "Every lead and where it stands, from first contact to won or lost.", icon: Send },
+      { title: "Stage board", href: "/outreach", description: "Every lead and where it stands, from first contact to won or lost.", icon: Send },
+      { title: "Follow-ups", href: "/follow-ups", description: "Who to contact next: record follow-ups, email and WhatsApp them.", icon: BellRing },
       { title: "Sales nodes", href: "/sales/nodes", description: "Who brings leads, how many each brought, and referral commission.", icon: Network },
       { title: "Module library", href: "/settings/modules", description: "Reusable modules and prices used to build scopes.", icon: Boxes },
     ],
@@ -119,6 +121,11 @@ export const departments: Department[] = [
     ],
   },
 ];
+
+/** The whole menu of a salesperson (role SALES): four pages, no departments. */
+export const salesMenu: NavItem[] = ["/sales", "/outreach", "/settings/modules", "/follow-ups"].map(
+  (href) => departments[0].items.find((item) => item.href === href)!
+);
 
 export function findDepartment(key: string): Department | undefined {
   return departments.find((d) => d.key === key);

@@ -15,7 +15,8 @@ import { addCompanyModules, resolveModules } from "@/server/services/module-link
 import { isStaffMember } from "@/server/services/staff";
 import { salesNodeLabels } from "@/server/services/sales-nodes";
 import { canTransitionDeal, dealStageValues, type DealStage } from "@/server/models/deals";
-import type { ServiceContext } from "@/server/services/companies";
+import { ownsCompany, type ServiceContext } from "@/server/services/companies";
+import { cancelScheduledFollowUps } from "@/server/services/outbound-mail";
 
 const { deals, dealStageHistory, diagnoses, companies, contacts, dealModules, modulesLibrary, user } = schema;
 
@@ -31,6 +32,9 @@ async function findDeal(db: Db | Tx, orgId: string, id: string): Promise<DealRow
   return rows[0];
 }
 
+/** A salesperson sees only the leads they own. Everyone else sees all. */
+const canSeeDeal = (ctx: ServiceContext, deal: { ownerId: string | null }) => !ctx.ownOnly || deal.ownerId === ctx.userId;
+
 function audit(db: Db, ctx: ServiceContext, action: string, id: string, metadata?: Record<string, unknown>) {
   return logActivity(
     { actorId: ctx.userId, action: `deal.${action}`, module: "sales", entityType: "deal", entityId: id, metadata },
@@ -42,8 +46,10 @@ export async function createDeal(db: Db, ctx: ServiceContext, raw: unknown) {
   const parsed = dealInputSchema.safeParse(raw);
   if (!parsed.success) return fail("VALIDATION", "Invalid deal", parsed.error.flatten());
   const input = parsed.data;
+  // A salesperson's leads are always their own, whatever the request says.
+  const ownerId = ctx.ownOnly ? ctx.userId : input.ownerId;
 
-  if (input.ownerId && !(await isStaffMember(db, ctx.orgId, input.ownerId))) return fail("VALIDATION", "Unknown owner");
+  if (ownerId && !(await isStaffMember(db, ctx.orgId, ownerId))) return fail("VALIDATION", "Unknown owner");
   const node = input.salesNodeId ? await salesNodeLabels(db, ctx.orgId, input.salesNodeId) : null;
   if (input.salesNodeId && !node) return fail("VALIDATION", "Unknown sales node");
   const resolved = await resolveModules(db, ctx.orgId, input.moduleIds);
@@ -75,6 +81,10 @@ export async function createDeal(db: Db, ctx: ServiceContext, raw: unknown) {
     if (match[0]) companyId = match[0].id;
     else newCompanyId = companyId = newId();
   }
+  // Adding a lead must not be a way into a client someone else looks after.
+  if (ctx.ownOnly && !newCompanyId && !(await ownsCompany(db, ctx, companyId))) {
+    return fail("CONFLICT", "This client already exists and someone else looks after it. Ask a manager to assign the lead to you.");
+  }
 
   await db.transaction(async (tx: Tx) => {
     if (newCompanyId) {
@@ -83,7 +93,7 @@ export async function createDeal(db: Db, ctx: ServiceContext, raw: unknown) {
         orgId: ctx.orgId,
         name: input.companyName!,
         lifecycle: "PROSPECT",
-        ownerId: input.ownerId ?? ctx.userId,
+        ownerId: ownerId ?? ctx.userId,
         source: input.source ?? node?.source ?? null,
         referrer: input.referrer ?? node?.referrer ?? null,
         createdBy: ctx.userId,
@@ -124,7 +134,7 @@ export async function createDeal(db: Db, ctx: ServiceContext, raw: unknown) {
       temperature: input.temperature ?? null,
       expectedClose: input.expectedClose ?? null,
       nextFollowUp: input.nextFollowUp ?? null,
-      ownerId: input.ownerId ?? ctx.userId,
+      ownerId: ownerId ?? ctx.userId,
     });
     await tx.insert(dealStageHistory).values({
       orgId: ctx.orgId,
@@ -154,7 +164,8 @@ export async function updateDeal(db: Db, ctx: ServiceContext, id: string, raw: u
   const patch = parsed.data;
 
   const existing = await findDeal(db, ctx.orgId, id);
-  if (!existing) return fail("NOT_FOUND", "Deal not found");
+  if (!existing || !canSeeDeal(ctx, existing)) return fail("NOT_FOUND", "Deal not found");
+  if (ctx.ownOnly && patch.ownerId && patch.ownerId !== ctx.userId) return fail("FORBIDDEN", "You cannot reassign a lead");
 
   if (patch.ownerId && !(await isStaffMember(db, ctx.orgId, patch.ownerId))) return fail("VALIDATION", "Unknown owner");
   const node = patch.salesNodeId ? await salesNodeLabels(db, ctx.orgId, patch.salesNodeId) : null;
@@ -185,13 +196,16 @@ export async function updateDeal(db: Db, ctx: ServiceContext, id: string, raw: u
       }
     }
   });
+  // A waiting follow-up email belongs to one date and one owner.
+  if (patch.ownerId !== undefined && patch.ownerId !== existing.ownerId) await cancelScheduledFollowUps(db, ctx.orgId, id);
+  else if (patch.nextFollowUp !== undefined) await cancelScheduledFollowUps(db, ctx.orgId, id, patch.nextFollowUp);
   await audit(db, ctx, "updated", id, { fields: Object.keys(patch) });
   return getDeal(db, ctx, id);
 }
 
 export async function getDeal(db: Db, ctx: ServiceContext, id: string) {
   const deal = await findDeal(db, ctx.orgId, id);
-  if (!deal) return fail("NOT_FOUND", "Deal not found");
+  if (!deal || !canSeeDeal(ctx, deal)) return fail("NOT_FOUND", "Deal not found");
 
   const [company, history, entries, modules] = await Promise.all([
     db
@@ -234,6 +248,7 @@ export async function listDeals(db: Db, ctx: ServiceContext, rawQuery: unknown =
 
   // Leads of a deleted (archived) client are hidden here as they are in Clients, so the lists agree.
   const conditions = [eq(deals.orgId, ctx.orgId), isNull(companies.archivedAt)];
+  if (ctx.ownOnly) conditions.push(eq(deals.ownerId, ctx.userId));
   if (q.stage) conditions.push(eq(deals.stage, q.stage));
   if (q.source) conditions.push(eq(deals.source, q.source));
   if (q.ownerId) conditions.push(eq(deals.ownerId, q.ownerId));
@@ -323,7 +338,7 @@ export async function transitionDeal(db: Db, ctx: ServiceContext, id: string, ra
   const { to, lostReason, note } = parsed.data;
 
   const existing = await findDeal(db, ctx.orgId, id);
-  if (!existing) return fail("NOT_FOUND", "Deal not found");
+  if (!existing || !canSeeDeal(ctx, existing)) return fail("NOT_FOUND", "Deal not found");
 
   const from = existing.stage as DealStage;
   if (!canTransitionDeal(from, to)) {
@@ -369,6 +384,7 @@ export async function transitionDeal(db: Db, ctx: ServiceContext, id: string, ra
   });
   if (!moved) return fail("CONFLICT", "Deal was moved by someone else; reload and retry");
 
+  if (to === "WON" || to === "LOST") await cancelScheduledFollowUps(db, ctx.orgId, id);
   await audit(db, ctx, "transitioned", id, { from, to, lostReason });
   return getDeal(db, ctx, id);
 }

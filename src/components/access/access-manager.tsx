@@ -20,6 +20,7 @@ const roleHelp: Record<string, string> = {
   ADMIN: "Everything, including this page.",
   MANAGER: "Everything except settings and access.",
   MEMBER: "Team dashboard without money documents.",
+  SALES: "Locked-down sales login: record a sale, stage board, module library and follow-ups, on their own leads only.",
   CLIENT: "Client portal: their projects, invoices, proposals and forms.",
   AGENCY: "Partner portal: their freelancers' tasks and payouts.",
   FREELANCER: "Freelancer portal: their own tasks and payouts.",

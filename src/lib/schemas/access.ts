@@ -5,6 +5,7 @@ export const roleLabels: Record<(typeof roleValues)[number], string> = {
   ADMIN: "Admin",
   MANAGER: "Manager",
   MEMBER: "Team member",
+  SALES: "Sales staff",
   CLIENT: "Client",
   AGENCY: "Partner agency",
   FREELANCER: "Freelancer",

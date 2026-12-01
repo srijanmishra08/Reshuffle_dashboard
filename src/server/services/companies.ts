@@ -11,7 +11,8 @@ import { fail, ok } from "@/server/lib/result";
 import { logActivity } from "@/server/services/activity";
 import { resolveModules, setCompanyModules } from "@/server/services/module-links";
 
-export type ServiceContext = { orgId: string; userId: string };
+/** `ownOnly` is set for the restricted SALES role: it sees and changes only the leads and clients it owns. */
+export type ServiceContext = { orgId: string; userId: string; ownOnly?: boolean };
 
 const { companies, interactions, deals, companyModules, modulesLibrary } = schema;
 
@@ -106,7 +107,18 @@ export async function listCompanies(db: Db, ctx: ServiceContext, rawQuery: unkno
   return ok(rows.map((r) => ({ ...r, modules: modules.get(r.id) ?? [] })));
 }
 
+/** True when the user owns a lead on the client. Guards every client-level read and write for SALES. */
+export async function ownsCompany(db: Db, ctx: ServiceContext, companyId: string): Promise<boolean> {
+  const lead = await db
+    .select({ id: deals.id })
+    .from(deals)
+    .where(and(eq(deals.companyId, companyId), eq(deals.orgId, ctx.orgId), eq(deals.ownerId, ctx.userId)))
+    .limit(1);
+  return lead.length > 0;
+}
+
 export async function getCompany(db: Db, ctx: ServiceContext, id: string) {
+  if (ctx.ownOnly && !(await ownsCompany(db, ctx, id))) return fail("NOT_FOUND", "Company not found");
   const rows = await db
     .select(companyColumns)
     .from(companies)

@@ -11,6 +11,7 @@ const tone: Record<string, string> = {
   FAILED: "bg-amber-50 text-amber-700",
   DEAD: "bg-rose-50 text-rose-700",
   QUEUED: "bg-slate-100 text-slate-600",
+  CANCELLED: "bg-slate-100 text-slate-400",
   SENDING: "bg-slate-100 text-slate-600",
 };
 

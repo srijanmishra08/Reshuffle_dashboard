@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useViewer } from "@/components/viewer";
 import { api, jsonBody } from "@/lib/api";
 import { formatINR } from "@/server/lib/money";
 import { useStaff } from "@/lib/use-staff";
@@ -77,6 +78,8 @@ export function DealDetail({ id }: { id: string }) {
   const [moduleIds, setModuleIds] = useState<string[]>([]);
   const [answers, setAnswers] = useState<Record<string, { answer: string; painScore: number }>>({});
 
+  const { salesOnly } = useViewer();
+
   const apply = useCallback((d: Deal) => {
     setDeal(d);
     setForm({
@@ -103,7 +106,7 @@ export function DealDetail({ id }: { id: string }) {
     try {
       const [d, s, m] = await Promise.all([
         api<Deal>(`/api/deals/${id}`),
-        api<ScopeRow[]>(`/api/deals/${id}/scopes`),
+        salesOnly ? Promise.resolve([] as ScopeRow[]) : api<ScopeRow[]>(`/api/deals/${id}/scopes`),
         api<ModuleOption[]>("/api/modules?active=true").catch(() => [] as ModuleOption[]),
       ]);
       apply(d);
@@ -112,7 +115,7 @@ export function DealDetail({ id }: { id: string }) {
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not load deal");
     }
-  }, [id, apply]);
+  }, [id, apply, salesOnly]);
 
   useEffect(() => {
     const timer = setTimeout(() => void load(), 0);
@@ -244,12 +247,14 @@ export function DealDetail({ id }: { id: string }) {
     <div className="space-y-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <Link href="/sales" className="text-xs text-slate-500 hover:underline">
-            ← All deals
+          <Link href={salesOnly ? "/outreach" : "/sales"} className="text-xs text-slate-500 hover:underline">
+            {salesOnly ? "← Stage board" : "← All deals"}
           </Link>
           <h2 className="mt-1 text-xl font-semibold text-slate-900">{deal.title}</h2>
           <p className="text-sm text-slate-500">
-            {deal.company ? (
+            {deal.company && salesOnly ? (
+              deal.company.name
+            ) : deal.company ? (
               <Link href={`/crm/${deal.company.id}`} className="hover:underline">
                 {deal.company.name}
               </Link>
@@ -279,7 +284,7 @@ export function DealDetail({ id }: { id: string }) {
                 </option>
               ))}
           </select>
-          {deal.stage === "WON" ? (
+          {deal.stage === "WON" && !salesOnly ? (
             <button
               onClick={convert}
               disabled={busy === "convert" || !hasAccepted}
@@ -296,7 +301,7 @@ export function DealDetail({ id }: { id: string }) {
       {notice ? <p className="text-sm text-emerald-700">{notice}</p> : null}
 
       <div className="flex gap-1 border-b border-slate-200">
-        {(["details", "activity", "diagnosis", "scopes", "docs"] as const).map((t) => (
+        {(["details", "activity", "diagnosis", "scopes", "docs"] as const).filter((t) => !salesOnly || t === "details" || t === "activity").map((t) => (
           <button
             key={t}
             onClick={() => setTab(t)}
@@ -395,6 +400,7 @@ export function DealDetail({ id }: { id: string }) {
                   </div>
                 )}
               </fieldset>
+              {salesOnly ? null : (
               <label className={label}>
                 Owner
                 <select value={form.ownerId ?? ""} onChange={set("ownerId")} className={input}>
@@ -404,6 +410,7 @@ export function DealDetail({ id }: { id: string }) {
                   ))}
                 </select>
               </label>
+              )}
               <label className={label}>
                 Quotation status
                 <select value={form.quotationStatus ?? "NONE"} onChange={set("quotationStatus")} className={input}>

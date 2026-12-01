@@ -10,7 +10,7 @@ The side menu is split into departments (`src/lib/navigation.ts`):
 
 | Department | Pages |
 |---|---|
-| Sales | Record sales (`/sales`, the new-lead form), Outreach (`/outreach`, every lead in a column per stage with its contact, follow-up date, Move to and Email), deal page with diagnosis and scopes (`/sales/[id]`), Scope Maker (starts from the lead's modules), Sales nodes (who brings leads), Module library (`/settings/modules`) |
+| Sales | Record sales (`/sales`, the new-lead form), Stage board (`/outreach`, every lead in a column per stage with its contact, follow-up date, Move to and Email), Follow-ups (`/follow-ups`, record a follow-up, email it now or on its date, open WhatsApp pre-filled), deal page with diagnosis and scopes (`/sales/[id]`), Scope Maker (starts from the lead's modules), Sales nodes (who brings leads), Module library (`/settings/modules`) |
 | CRM | Clients (`/crm`, `/crm/[id]`; each client shows, edits and filters by the modules it is in), Client projects, Questionnaires |
 | Finance | Finance (ledger, receivables, monthly, GST, plan), Invoices (with the PDFs from the invoice software), Work orders |
 | Marketing | Marketing, Social media, Events |
@@ -40,7 +40,7 @@ Anyone on staff records a lead on Record sales by typing a new name, plus the co
 - Next.js 16 (App Router, `src/proxy.ts`), React 19, Tailwind
 - Supabase Postgres through Drizzle ORM (server-side only; row level security is on for every table with no policies)
 - Supabase Storage for private files (uploaded PDFs, signature), server-side only
-- Better Auth (Google sign-in, email allowlist). Roles: ADMIN, MANAGER, MEMBER (staff); FREELANCER, CLIENT, AGENCY (portals)
+- Better Auth (Google sign-in, email allowlist). Roles: ADMIN, MANAGER, MEMBER (staff); SALES (restricted sales login: Record sales, Stage board, Module library and Follow-ups, own leads only); FREELANCER, CLIENT, AGENCY (portals)
 - Zod validation, service layer returning `{ ok, data } | { ok: false, error, code }`
 - `@react-pdf/renderer` for every generated PDF (Noto Sans, so the rupee sign prints)
 - Vitest (tests run on in-memory Postgres via PGlite)

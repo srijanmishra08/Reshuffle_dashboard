@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, isNotNull, isNull, lte } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, isNull, lte, ne } from "drizzle-orm";
 import { mailInviteSchema, mailSendSchema, outboxQuerySchema } from "@/lib/schemas/mail";
 import type { Db } from "@/server/db/client";
 import { schema } from "@/server/db/client";
@@ -6,7 +6,7 @@ import { followUpDigest, portalInvite, scopeLink, type DigestItem } from "@/serv
 import { MailError, type MailProvider } from "@/server/lib/mail/provider";
 import { fail, ok, type Result } from "@/server/lib/result";
 import { logActivity } from "@/server/services/activity";
-import type { ServiceContext } from "@/server/services/companies";
+import { ownsCompany, type ServiceContext } from "@/server/services/companies";
 import { getMailProvider, markRevoked } from "@/server/services/mail-connection";
 import { openDealStages } from "@/server/models/deals";
 import type { MailKind } from "@/server/db/schema/mail";
@@ -14,6 +14,8 @@ import type { MailKind } from "@/server/db/schema/mail";
 const { outboundMessages, companies, contacts, deals, scopes, allowedEmails, interactions, user } = schema;
 
 export const MAX_ATTEMPTS = 5;
+/** `entityType` of an email queued for a lead's follow-up date; `entityId` is `<dealId>:<YYYY-MM-DD>`. */
+export const FOLLOW_UP_ENTITY = "followup";
 /** Delay before retry n (1-based): 5 min, 10, 20, 40. */
 const backoffMs = (attempt: number) => 5 * 60 * 1000 * 2 ** (attempt - 1);
 const istDay = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(d);
@@ -81,7 +83,13 @@ async function enqueue(db: Db, ctx: ServiceContext, prepared: Prepared, options:
     const existing = await db
       .select()
       .from(outboundMessages)
-      .where(and(eq(outboundMessages.orgId, ctx.orgId), eq(outboundMessages.idempotencyKey, prepared.idempotencyKey)))
+      .where(
+        and(
+          eq(outboundMessages.orgId, ctx.orgId),
+          eq(outboundMessages.idempotencyKey, prepared.idempotencyKey),
+          ctx.ownOnly ? eq(outboundMessages.createdBy, ctx.userId) : undefined
+        )
+      )
       .limit(1);
     return existing[0] ? ok(toView(existing[0])) : fail("CONFLICT", "This message could not be queued");
   }
@@ -102,6 +110,15 @@ export async function deliver(db: Db, message: Message, provider: MailProvider, 
     .returning();
   const row = claimed[0];
   if (!row) return message;
+
+  if (row.entityType === FOLLOW_UP_ENTITY && !(await followUpStillWanted(db, row))) {
+    const [cancelled] = await db
+      .update(outboundMessages)
+      .set({ status: "CANCELLED", lastError: "The lead moved on before the send date", updatedAt: now })
+      .where(eq(outboundMessages.id, row.id))
+      .returning();
+    return cancelled;
+  }
 
   const attempts = row.attempts + 1;
   try {
@@ -151,7 +168,85 @@ export async function deliver(db: Db, message: Message, provider: MailProvider, 
   }
 }
 
-async function companyChecks(db: Db, orgId: string, ids: { companyId?: string; contactId?: string; dealId?: string }) {
+/** A scheduled follow-up goes out only if the lead is still open and still due on the date it was written for. */
+async function followUpStillWanted(db: Db, message: Message): Promise<boolean> {
+  if (!message.dealId) return false;
+  const rows = await db
+    .select({ stage: deals.stage, nextFollowUp: deals.nextFollowUp, archivedAt: companies.archivedAt })
+    .from(deals)
+    .innerJoin(companies, eq(companies.id, deals.companyId))
+    .where(and(eq(deals.id, message.dealId), eq(deals.orgId, message.orgId)))
+    .limit(1);
+  const lead = rows[0];
+  if (!lead || lead.archivedAt || !(openDealStages as readonly string[]).includes(lead.stage)) return false;
+  return message.entityId === `${message.dealId}:${lead.nextFollowUp}`;
+}
+
+/** Cancels a lead's unsent scheduled follow-ups. `keepDate` spares the one already written for that date. */
+export async function cancelScheduledFollowUps(db: Db, orgId: string, dealId: string, keepDate?: string | null) {
+  await db
+    .update(outboundMessages)
+    .set({ status: "CANCELLED", updatedAt: new Date() })
+    .where(
+      and(
+        eq(outboundMessages.orgId, orgId),
+        eq(outboundMessages.dealId, dealId),
+        eq(outboundMessages.entityType, FOLLOW_UP_ENTITY),
+        inArray(outboundMessages.status, ["QUEUED", "FAILED"]),
+        keepDate ? ne(outboundMessages.entityId, `${dealId}:${keepDate}`) : undefined
+      )
+    );
+}
+
+type ScheduledFollowUp = { dealId: string; companyId: string; contactId?: string; to: string; subject: string; body: string; date: string };
+
+/**
+ * Queues a follow-up email for a date. The 03:00 UTC (08:30 IST) mail cron sends it that morning. A lead has at most one
+ * waiting email; scheduling again replaces it. The caller has already checked that the user may write to this lead.
+ */
+export async function scheduleFollowUpMail(db: Db, ctx: ServiceContext, input: ScheduledFollowUp, options: Options = {}): Promise<Result<MailView>> {
+  const now = options.now ?? new Date();
+  if (input.date <= istDay(now)) return fail("VALIDATION", "Pick a later date, or send the email now");
+
+  await cancelScheduledFollowUps(db, ctx.orgId, input.dealId);
+  const message = {
+    kind: "FOLLOWUP",
+    toEmail: input.to,
+    subject: input.subject,
+    body: input.body,
+    entityType: FOLLOW_UP_ENTITY,
+    entityId: `${input.dealId}:${input.date}`,
+    companyId: input.companyId,
+    contactId: input.contactId ?? null,
+    dealId: input.dealId,
+    status: "QUEUED",
+    attempts: 0,
+    lastError: null,
+    createdBy: ctx.userId,
+    nextAttemptAt: new Date(`${input.date}T00:00:00+05:30`),
+    updatedAt: now,
+  };
+  const [row] = await db
+    .insert(outboundMessages)
+    .values({ ...message, orgId: ctx.orgId, idempotencyKey: `followup:${input.dealId}:${input.date}` })
+    .onConflictDoUpdate({
+      target: [outboundMessages.orgId, outboundMessages.idempotencyKey],
+      set: message,
+      setWhere: inArray(outboundMessages.status, ["QUEUED", "FAILED", "DEAD", "CANCELLED"]),
+    })
+    .returning();
+  if (!row) return fail("CONFLICT", "A follow-up email for that date has already been sent");
+
+  await logActivity(
+    { actorId: ctx.userId, action: "mail.scheduled", module: "mail", entityType: "deal", entityId: input.dealId, metadata: { date: input.date, messageId: row.id } },
+    db
+  );
+  return ok(toView(row));
+}
+
+async function companyChecks(db: Db, ctx: ServiceContext, ids: { companyId?: string; contactId?: string; dealId?: string }) {
+  const { orgId } = ctx;
+  if (ctx.ownOnly && ids.companyId && !(await ownsCompany(db, ctx, ids.companyId))) return fail("NOT_FOUND", "Client not found");
   if (!ids.companyId) {
     return ids.contactId || ids.dealId ? fail("VALIDATION", "Choose the client first") : null;
   }
@@ -162,7 +257,8 @@ async function companyChecks(db: Db, orgId: string, ids: { companyId?: string; c
     if (c.length === 0) return fail("NOT_FOUND", "Contact not found for this client");
   }
   if (ids.dealId) {
-    const d = await db.select({ id: deals.id }).from(deals).where(and(eq(deals.id, ids.dealId), eq(deals.companyId, ids.companyId), eq(deals.orgId, orgId))).limit(1);
+    const d = await db.select({ id: deals.id }).from(deals).where(and(eq(deals.id, ids.dealId), eq(deals.companyId, ids.companyId), eq(deals.orgId, orgId), ctx.ownOnly ? eq(deals.ownerId, ctx.userId) : undefined))
+      .limit(1);
     if (d.length === 0) return fail("NOT_FOUND", "Lead not found for this client");
   }
   return null;
@@ -173,6 +269,9 @@ export async function sendMail(db: Db, ctx: ServiceContext, raw: unknown, option
   const parsed = mailSendSchema.safeParse(raw);
   if (!parsed.success) return fail("VALIDATION", parsed.error.issues[0]?.message ?? "Invalid email", parsed.error.flatten());
   const input = parsed.data;
+  // A salesperson writes only to their own clients: no scope links, and no mail without a client.
+  if (ctx.ownOnly && input.kind === "SCOPE_LINK") return fail("FORBIDDEN", "Ask a manager to send the scope link");
+  if (ctx.ownOnly && input.kind !== "SCOPE_LINK" && !input.companyId) return fail("VALIDATION", "Choose the client first");
 
   if (input.kind === "SCOPE_LINK") {
     const rows = await db
@@ -193,7 +292,7 @@ export async function sendMail(db: Db, ctx: ServiceContext, raw: unknown, option
     );
   }
 
-  const invalid = await companyChecks(db, ctx.orgId, input);
+  const invalid = await companyChecks(db, ctx, input);
   if (invalid) return invalid;
   return enqueue(
     db,
@@ -245,19 +344,22 @@ export async function listOutbox(db: Db, ctx: ServiceContext, query: unknown) {
   return ok(rows.map(toView));
 }
 
-/** Retries everything that failed and is due again. Called by the cron route. */
+/** Sends scheduled follow-ups that are due and retries everything that failed. Called by the cron route. */
 export async function processQueue(db: Db, orgId: string, provider: MailProvider, now = new Date()) {
   const due = await db
     .select()
     .from(outboundMessages)
     .where(and(eq(outboundMessages.orgId, orgId), inArray(outboundMessages.status, ["QUEUED", "FAILED"]), lte(outboundMessages.nextAttemptAt, now)))
-    .limit(25);
+    .limit(50);
   let sent = 0;
+  let followUps = 0;
   for (const message of due) {
     const after = await deliver(db, message, provider, now);
-    if (after.status === "SENT") sent += 1;
+    if (after.status !== "SENT") continue;
+    sent += 1;
+    if (after.entityType === FOLLOW_UP_ENTITY) followUps += 1;
   }
-  return { attempted: due.length, sent };
+  return { attempted: due.length, sent, followUps };
 }
 
 /** One email per team member listing their follow-ups due today or overdue. Once per person per day. */

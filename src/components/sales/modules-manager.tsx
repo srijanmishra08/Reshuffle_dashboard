@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { useViewer } from "@/components/viewer";
 import { api, jsonBody } from "@/lib/api";
 import { formatINR } from "@/server/lib/money";
 
@@ -24,6 +25,7 @@ export function ModulesManager() {
   const [form, setForm] = useState(empty);
   const [editing, setEditing] = useState<string | null>(null);
   const [error, setError] = useState("");
+  const canEdit = !useViewer().salesOnly;
 
   const load = useCallback(async () => {
     try {
@@ -85,6 +87,7 @@ export function ModulesManager() {
 
   return (
     <div className="mt-3 space-y-4">
+      {canEdit ? (
       <form onSubmit={submit} className="rounded-2xl border border-slate-200 bg-white p-4">
         <div className="grid gap-3 sm:grid-cols-[1fr_10rem_6rem_9rem]">
           <label className={label}>
@@ -120,6 +123,7 @@ export function ModulesManager() {
         </div>
         <p className="mt-2 text-xs text-slate-500">Adding and editing modules needs an admin or manager role.</p>
       </form>
+      ) : null}
 
       {error ? <p className="text-sm text-rose-600">{error}</p> : null}
 
@@ -150,8 +154,12 @@ export function ModulesManager() {
                 <td className="px-3 py-2 text-right">{m.defaultDays}</td>
                 <td className="px-3 py-2 text-right">{formatINR(m.defaultPricePaise)}</td>
                 <td className="px-3 py-2 text-right text-xs">
-                  <button onClick={() => edit(m)} className="mr-3 text-slate-700 underline">Edit</button>
-                  <button onClick={() => toggle(m)} className="text-slate-700 underline">{m.active ? "Retire" : "Restore"}</button>
+                  {canEdit ? (
+                    <>
+                      <button onClick={() => edit(m)} className="mr-3 text-slate-700 underline">Edit</button>
+                      <button onClick={() => toggle(m)} className="text-slate-700 underline">{m.active ? "Retire" : "Restore"}</button>
+                    </>
+                  ) : m.active ? null : "Retired"}
                 </td>
               </tr>
             ))}

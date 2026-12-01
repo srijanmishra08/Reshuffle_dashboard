@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { MailComposer } from "@/components/mail/mail-composer";
+import { useViewer } from "@/components/viewer";
 import { api, jsonBody } from "@/lib/api";
 import { useStaff } from "@/lib/use-staff";
 import { formatINR } from "@/server/lib/money";
@@ -78,6 +79,7 @@ export function OutreachBoard() {
   const [search, setSearch] = useState("");
   const [showClosed, setShowClosed] = useState(true);
   const { staff, currentUserId } = useStaff();
+  const { salesOnly } = useViewer();
   const [view, setView] = useState<"all" | "mine" | string>("all");
 
   const load = useCallback(async () => {
@@ -169,6 +171,7 @@ export function OutreachBoard() {
       ) : null}
       {error ? <p className="text-sm text-rose-600" role="alert">{error}</p> : null}
       <div className="flex flex-wrap items-center gap-3 text-xs text-slate-500">
+        {salesOnly ? null : (
         <label className="flex items-center gap-2">
           Show
           <select value={view} onChange={(e) => setView(e.target.value)} className="rounded-lg border border-slate-300 px-2 py-1 text-sm text-slate-900">
@@ -179,6 +182,7 @@ export function OutreachBoard() {
             ))}
           </select>
         </label>
+        )}
         <input
           type="search"
           value={search}
@@ -225,7 +229,9 @@ export function OutreachBoard() {
                           {[lead.contactName, lead.contactEmail, lead.contactPhone].filter(Boolean).join(" · ")}
                         </p>
                       ) : (
-                        <p className="mt-1 text-xs text-amber-700">No contact yet. <Link href={`/crm/${lead.companyId}`} className="underline">Add one</Link></p>
+                        <p className="mt-1 text-xs text-amber-700">
+                          No contact yet.{salesOnly ? " Use Email to add one." : <> <Link href={`/crm/${lead.companyId}`} className="underline">Add one</Link></>}
+                        </p>
                       )}
                       <p className="text-xs text-slate-400">{lead.ownerName ? `Owner: ${lead.ownerName}` : "No owner"}</p>
                       {lead.source || lead.referrer ? (

@@ -5,7 +5,7 @@ import { NextResponse } from "next/server";
 import { getAuth } from "@/server/auth";
 import { getDb } from "@/server/db/client";
 import { parsePreviewChoice, PREVIEW_COOKIE, previewUser } from "@/server/preview";
-import { roleAllowed, STAFF, type Role } from "@/server/roles";
+import { roleAllowed, SALES_ACCESS, STAFF, type Role } from "@/server/roles";
 import { resolveSessionUser, type AuthedUser } from "@/server/session-user";
 
 export type { AuthedUser };
@@ -81,6 +81,11 @@ export async function requireRole(allowed: readonly Role[]): Promise<Guard> {
 /** Any signed-in internal team member (not freelancers). */
 export function requireStaff(): Promise<Guard> {
   return requireRole(STAFF);
+}
+
+/** The routes a salesperson needs: every team role plus the restricted SALES role. */
+export function requireSalesAccess(): Promise<Guard> {
+  return requireRole(SALES_ACCESS);
 }
 
 /** Money documents (invoices, payments, work orders): admins and managers only. */

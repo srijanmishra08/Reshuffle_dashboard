@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, isNotNull, isNull, lte } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, isNull, lte, or } from "drizzle-orm";
 import type { Db } from "@/server/db/client";
 import { schema } from "@/server/db/client";
 import {
@@ -8,7 +8,7 @@ import {
 } from "@/lib/schemas/crm";
 import { fail, ok } from "@/server/lib/result";
 import { logActivity } from "@/server/services/activity";
-import { getCompany, type ServiceContext } from "@/server/services/companies";
+import { getCompany, ownsCompany, type ServiceContext } from "@/server/services/companies";
 import { dealStageLabels, openDealStages, type DealStage } from "@/server/models/deals";
 
 const { interactions, meetings, companies, contacts, deals } = schema;
@@ -28,12 +28,21 @@ const interactionColumns = {
   createdAt: interactions.createdAt,
 };
 
-/** True when the deal exists in this organisation and belongs to this company. */
-async function dealBelongsTo(db: Db, orgId: string, companyId: string, dealId: string): Promise<boolean> {
+const ownDeals = (db: Db, ctx: ServiceContext) =>
+  db.select({ id: deals.id }).from(deals).where(and(eq(deals.orgId, ctx.orgId), eq(deals.ownerId, ctx.userId)));
+
+/** For SALES on a shared client: never show the notes on another person's lead. */
+const visibleTouch = (db: Db, ctx: ServiceContext) =>
+  ctx.ownOnly
+    ? or(isNull(interactions.dealId), inArray(interactions.dealId, ownDeals(db, ctx)), eq(interactions.createdBy, ctx.userId))
+    : undefined;
+
+/** True when the deal exists in this organisation, belongs to this company and the user may see it. */
+async function dealBelongsTo(db: Db, ctx: ServiceContext, companyId: string, dealId: string): Promise<boolean> {
   const rows = await db
     .select({ id: deals.id })
     .from(deals)
-    .where(and(eq(deals.id, dealId), eq(deals.companyId, companyId), eq(deals.orgId, orgId)))
+    .where(and(eq(deals.id, dealId), eq(deals.companyId, companyId), eq(deals.orgId, ctx.orgId), ctx.ownOnly ? eq(deals.ownerId, ctx.userId) : undefined))
     .limit(1);
   return rows.length > 0;
 }
@@ -48,19 +57,20 @@ export async function listInteractions(db: Db, ctx: ServiceContext, companyId: s
     .select(interactionColumns)
     .from(interactions)
     .leftJoin(contacts, eq(contacts.id, interactions.contactId))
-    .where(and(eq(interactions.companyId, companyId), eq(interactions.orgId, ctx.orgId), dealId ? eq(interactions.dealId, dealId) : undefined))
+    .where(and(eq(interactions.companyId, companyId), eq(interactions.orgId, ctx.orgId), dealId ? eq(interactions.dealId, dealId) : undefined, visibleTouch(db, ctx)))
     .orderBy(desc(interactions.at));
 
   return ok(rows);
 }
 
 async function getInteraction(db: Db, ctx: ServiceContext, companyId: string, id: string) {
+  if (ctx.ownOnly && !(await ownsCompany(db, ctx, companyId))) return fail("NOT_FOUND", "Interaction not found");
   const rows = await db
     .select(interactionColumns)
     .from(interactions)
     .leftJoin(contacts, eq(contacts.id, interactions.contactId))
     .where(
-      and(eq(interactions.id, id), eq(interactions.companyId, companyId), eq(interactions.orgId, ctx.orgId))
+      and(eq(interactions.id, id), eq(interactions.companyId, companyId), eq(interactions.orgId, ctx.orgId), visibleTouch(db, ctx))
     )
     .limit(1);
 
@@ -103,7 +113,7 @@ export async function createInteraction(db: Db, ctx: ServiceContext, companyId: 
     return fail("VALIDATION", "A next-action date needs a description");
   }
 
-  if (input.dealId && !(await dealBelongsTo(db, ctx.orgId, companyId, input.dealId))) {
+  if (input.dealId && !(await dealBelongsTo(db, ctx, companyId, input.dealId))) {
     return fail("VALIDATION", "That lead does not belong to this company");
   }
 
@@ -244,7 +254,13 @@ export async function listDueFollowUps(db: Db, ctx: ServiceContext, until?: Date
           isNotNull(interactions.nextActionAt),
           isNull(interactions.nextActionDoneAt),
           isNull(companies.archivedAt),
-          lte(interactions.nextActionAt, cutoff)
+          lte(interactions.nextActionAt, cutoff),
+          ctx.ownOnly
+            ? and(
+                inArray(interactions.companyId, db.select({ id: deals.companyId }).from(deals).where(and(eq(deals.orgId, ctx.orgId), eq(deals.ownerId, ctx.userId)))),
+                or(inArray(interactions.dealId, ownDeals(db, ctx)), and(isNull(interactions.dealId), eq(interactions.createdBy, ctx.userId)))
+              )
+            : undefined
         )
       ),
     db
@@ -264,7 +280,8 @@ export async function listDueFollowUps(db: Db, ctx: ServiceContext, until?: Date
           inArray(deals.stage, [...openDealStages]),
           isNotNull(deals.nextFollowUp),
           lte(deals.nextFollowUp, istDay(cutoff)),
-          isNull(companies.archivedAt)
+          isNull(companies.archivedAt),
+          ctx.ownOnly ? eq(deals.ownerId, ctx.userId) : undefined
         )
       ),
   ]);
@@ -310,7 +327,14 @@ export async function listMeetings(db: Db, ctx: ServiceContext, companyId: strin
   const rows = await db
     .select()
     .from(meetings)
-    .where(and(eq(meetings.companyId, companyId), eq(meetings.orgId, ctx.orgId), dealId ? eq(meetings.dealId, dealId) : undefined))
+    .where(
+      and(
+        eq(meetings.companyId, companyId),
+        eq(meetings.orgId, ctx.orgId),
+        dealId ? eq(meetings.dealId, dealId) : undefined,
+        ctx.ownOnly ? or(isNull(meetings.dealId), inArray(meetings.dealId, ownDeals(db, ctx))) : undefined
+      )
+    )
     .orderBy(desc(meetings.at));
 
   return ok(
@@ -339,7 +363,7 @@ export async function createMeeting(db: Db, ctx: ServiceContext, companyId: stri
   }
 
   const input = parsed.data;
-  if (input.dealId && !(await dealBelongsTo(db, ctx.orgId, companyId, input.dealId))) {
+  if (input.dealId && !(await dealBelongsTo(db, ctx, companyId, input.dealId))) {
     return fail("VALIDATION", "That lead does not belong to this company");
   }
   const now = new Date();

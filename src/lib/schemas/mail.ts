@@ -34,6 +34,6 @@ export const mailInviteSchema = z.object({ email, idempotencyKey });
 export type MailInviteInput = z.infer<typeof mailInviteSchema>;
 
 export const outboxQuerySchema = z.object({
-  status: z.enum(["QUEUED", "SENDING", "SENT", "FAILED", "DEAD"]).optional(),
+  status: z.enum(["QUEUED", "SENDING", "SENT", "FAILED", "DEAD", "CANCELLED"]).optional(),
   limit: z.coerce.number().int().min(1).max(200).default(50),
 });

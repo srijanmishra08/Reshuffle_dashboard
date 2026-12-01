@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { api, jsonBody } from "@/lib/api";
 import { useSalesNodes } from "@/lib/use-sales-nodes";
 import { useStaff } from "@/lib/use-staff";
+import { useViewer } from "@/components/viewer";
 import { formatINR } from "@/server/lib/money";
 import { salesNodeKindLabels, salesNodeKindValues } from "@/server/models/deals";
 
@@ -20,6 +21,7 @@ const empty = { name: "", contactName: "", contactEmail: "", contactPhone: "", n
  * from here on happens on Outreach, so this page is only the form.
  */
 export function LeadForm() {
+  const { salesOnly } = useViewer();
   const [form, setForm] = useState(empty);
   const [added, setAdded] = useState<Added | null>(null);
   const [error, setError] = useState("");
@@ -86,13 +88,13 @@ export function LeadForm() {
   return (
     <div className="space-y-4">
       <p className="text-sm text-slate-600">
-        Record a new lead here. It then appears on <Link href="/outreach" className="underline">Outreach</Link>, where you follow it up, email it and move it
-        through the stages, and under <Link href="/crm" className="underline">Clients</Link> as a prospect.
+        Record a new lead here. It then appears on the <Link href="/outreach" className="underline">Stage board</Link>, where you follow it up, email it and move it
+        through the stages{salesOnly ? "." : <>, and under <Link href="/crm" className="underline">Clients</Link> as a prospect.</>}
       </p>
       {added ? (
         <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900" role="status">
           Recorded <strong>{added.name}</strong>.{" "}
-          <Link href={`/sales/${added.id}`} className="underline">Open the lead</Link> · <Link href="/outreach" className="underline">See it on Outreach</Link>
+          <Link href={`/sales/${added.id}`} className="underline">Open the lead</Link> · <Link href="/outreach" className="underline">See it on the Stage board</Link>
         </div>
       ) : null}
       <form onSubmit={create} className="space-y-4 rounded-2xl border border-slate-200 bg-white p-4">
@@ -149,11 +151,15 @@ export function LeadForm() {
             ) : null}
             <label className={label}>
               Owner
-              <select value={ownerShown} onChange={(e) => setOwnerPick(e.target.value)} className={box}>
-                {staff.map((m) => (
-                  <option key={m.id} value={m.id}>{m.name}{m.id === currentUserId ? " (me)" : ""}</option>
-                ))}
-              </select>
+              {salesOnly ? (
+                <input readOnly value={staff.find((m) => m.id === currentUserId)?.name ?? ""} className={`${box} bg-slate-50`} />
+              ) : (
+                <select value={ownerShown} onChange={(e) => setOwnerPick(e.target.value)} className={box}>
+                  {staff.map((m) => (
+                    <option key={m.id} value={m.id}>{m.name}{m.id === currentUserId ? " (me)" : ""}</option>
+                  ))}
+                </select>
+              )}
             </label>
           </div>
         </fieldset>
@@ -184,7 +190,7 @@ export function LeadForm() {
                   );
                 })}
               </div>
-              <Link href="/settings/modules" className="mt-2 inline-block underline">Manage module library</Link>
+              <Link href="/settings/modules" className="mt-2 inline-block underline">{salesOnly ? "See the module library" : "Manage module library"}</Link>
             </div>
           ) : null}
         </fieldset>

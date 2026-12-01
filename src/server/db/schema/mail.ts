@@ -6,7 +6,8 @@ export const mailKindValues = ["FOLLOWUP", "OUTREACH", "PORTAL_INVITE", "SCOPE_L
 export type MailKind = (typeof mailKindValues)[number];
 
 /** SENDING is a short-lived claim so the click and the cron retry never send the same message twice. */
-export const mailStatusValues = ["QUEUED", "SENDING", "SENT", "FAILED", "DEAD"] as const;
+/** CANCELLED: a scheduled follow-up whose lead moved on before its send date. */
+export const mailStatusValues = ["QUEUED", "SENDING", "SENT", "FAILED", "DEAD", "CANCELLED"] as const;
 export type MailStatus = (typeof mailStatusValues)[number];
 
 /** The company mailbox the dashboard sends from. One row per organisation; the refresh token is stored encrypted. */

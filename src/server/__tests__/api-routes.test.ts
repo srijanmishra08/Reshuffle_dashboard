@@ -162,6 +162,45 @@ describe("route guards", () => {
     });
   }
 
+  // The restricted sales login: every other route and method must refuse it.
+  const SALES_ROUTES: Record<string, string[]> = {
+    "deals/route.ts": ["GET", "POST"],
+    "deals/[id]/route.ts": ["GET", "PATCH"],
+    "deals/[id]/transition/route.ts": ["POST"],
+    "staff/route.ts": ["GET"],
+    "sales-nodes/route.ts": ["GET", "POST"],
+    "modules/route.ts": ["GET"],
+    "companies/[id]/contacts/route.ts": ["GET", "POST"],
+    "companies/[id]/interactions/route.ts": ["GET", "POST"],
+    "companies/[id]/interactions/[interactionId]/route.ts": ["PATCH"],
+    "companies/[id]/meetings/route.ts": ["GET", "POST"],
+    "followups/route.ts": ["GET"],
+    "follow-ups/route.ts": ["GET", "POST"],
+    "mail/send/route.ts": ["POST"],
+    "mail/status/route.ts": ["GET"],
+  };
+
+  it("lets the sales login into its own routes and nothing else", async () => {
+    const seen = new Set<string>();
+    for (const file of guardedRoutes) {
+      const name = file.replace("/src/app/api/", "");
+      const mod = await loaders[file]();
+      for (const method of METHODS) {
+        const handler = mod[method] as Handler | undefined;
+        if (!handler) continue;
+        signIn("SALES");
+        const status = (await call(handler, method, file, {})).status;
+        if (SALES_ROUTES[name]?.includes(method)) {
+          seen.add(`${method} ${name}`);
+          expect([401, 403], `SALES on ${method} ${name}`).not.toContain(status);
+        } else {
+          expect(status, `SALES on ${method} ${name}`).toBe(403);
+        }
+      }
+    }
+    expect(seen.size).toBe(Object.values(SALES_ROUTES).flat().length);
+  });
+
   it("discovers the portal routes", () => {
     expect(portalRoutes.length).toBeGreaterThanOrEqual(5);
     for (const file of portalRoutes) expect(PORTAL_ROLE[file.slice(PORTAL_PREFIX.length).split("/")[0]], file).toBeDefined();
@@ -179,7 +218,7 @@ describe("route guards", () => {
           state.session = null;
           expect((await call(handler, method, file, {})).status).toBe(401);
 
-          for (const role of ["ADMIN", "MANAGER", "MEMBER", "CLIENT", "AGENCY", "FREELANCER"].filter((r) => r !== owner)) {
+          for (const role of ["ADMIN", "MANAGER", "MEMBER", "SALES", "CLIENT", "AGENCY", "FREELANCER"].filter((r) => r !== owner)) {
             signIn(role);
             expect((await call(handler, method, file, {})).status, `${role} on ${method}`).toBe(403);
           }

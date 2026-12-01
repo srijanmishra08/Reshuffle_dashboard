@@ -1,4 +1,4 @@
-export const roleValues = ["ADMIN", "MANAGER", "MEMBER", "FREELANCER", "CLIENT", "AGENCY"] as const;
+export const roleValues = ["ADMIN", "MANAGER", "MEMBER", "SALES", "FREELANCER", "CLIENT", "AGENCY"] as const;
 export type Role = (typeof roleValues)[number];
 
 export function isRole(value: unknown): value is Role {
@@ -9,6 +9,19 @@ export function isRole(value: unknown): value is Role {
 export const STAFF: readonly Role[] = ["ADMIN", "MANAGER", "MEMBER"];
 export const MANAGERS: readonly Role[] = ["ADMIN", "MANAGER"];
 export const ADMIN_ONLY: readonly Role[] = ["ADMIN"];
+
+/**
+ * Sales staff are team members with a locked-down login: four sections, their own leads only. SALES is deliberately NOT
+ * in `STAFF`, so every route guarded by `requireStaff` refuses it. Only the routes a salesperson needs use `SALES_ACCESS`.
+ */
+export const SALES_ACCESS: readonly Role[] = [...STAFF, "SALES"];
+/** Everyone who can own a lead. */
+export const OWNER_ROLES: readonly Role[] = SALES_ACCESS;
+
+/** True for roles that see and change only the leads they own. */
+export function isOwnOnly(role: Role): boolean {
+  return role === "SALES";
+}
 
 export function roleAllowed(role: Role, allowed: readonly Role[]): boolean {
   return allowed.includes(role);
@@ -29,6 +42,8 @@ export function homeFor(role: Role): string {
       return "/me";
     case "AGENCY":
       return "/agency";
+    case "SALES":
+      return "/sales";
     default:
       return "/";
   }

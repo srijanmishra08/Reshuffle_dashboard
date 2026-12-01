@@ -15,7 +15,7 @@ function authorised(request: NextRequest): boolean {
   return given.length === expected.length && timingSafeEqual(given, expected);
 }
 
-/** Retries failed mail and sends each team member their follow-up digest. Vercel Cron sends `Authorization: Bearer $CRON_SECRET`. */
+/** Sends due follow-up emails, retries failed mail and sends each team member their follow-up digest. Vercel Cron sends `Authorization: Bearer $CRON_SECRET`. */
 export async function GET(request: NextRequest) {
   if (!authorised(request)) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });

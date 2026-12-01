@@ -5,7 +5,8 @@ import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { cn } from "@/components/ui/helpers";
-import { departments, locate, overviewItem } from "@/lib/navigation";
+import { departments, locate, overviewItem, salesMenu } from "@/lib/navigation";
+import { useViewer } from "@/components/viewer";
 
 /** Desktop sidebar: Overview, then one collapsible group per department. The current department opens by itself. */
 export function SidebarNav() {
@@ -15,6 +16,33 @@ export function SidebarNav() {
   const [manual, setManual] = useState<Record<string, boolean>>({});
   const isOpen = (key: string) => manual[key] ?? here.department?.key === key;
   const OverviewIcon = overviewItem.icon;
+  const { salesOnly } = useViewer();
+
+  if (salesOnly) {
+    return (
+      <nav aria-label="Sales" className="mt-5 space-y-1">
+        {salesMenu.map((item) => {
+          const active = here.item?.href === item.href;
+          const Icon = item.icon;
+          return (
+            <Link
+              key={item.href}
+              href={item.href}
+              title={item.description}
+              aria-current={active ? "page" : undefined}
+              className={cn(
+                "flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition",
+                active ? "bg-slate-900 text-white" : "text-slate-900 hover:bg-slate-100"
+              )}
+            >
+              <Icon className="h-4 w-4" />
+              {item.title}
+            </Link>
+          );
+        })}
+      </nav>
+    );
+  }
 
   return (
     <nav aria-label="Departments" className="mt-5 space-y-1">
@@ -92,6 +120,26 @@ export function MobileNav() {
   const pathname = usePathname();
   const here = locate(pathname);
   const chip = "shrink-0 rounded-full border px-3 py-1 text-xs font-medium";
+  const { salesOnly } = useViewer();
+
+  if (salesOnly) {
+    return (
+      <div className="fixed inset-x-0 top-0 z-20 border-b border-slate-200 bg-white/90 px-4 py-2 backdrop-blur md:hidden">
+        <div className="flex gap-2 overflow-x-auto pb-1">
+          {salesMenu.map((item) => (
+            <Link
+              key={item.href}
+              href={item.href}
+              className={cn(chip, here.item?.href === item.href ? "border-slate-900 bg-slate-900 text-white" : "border-slate-200 bg-white text-slate-700")}
+            >
+              {item.title}
+            </Link>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="fixed inset-x-0 top-0 z-20 border-b border-slate-200 bg-white/90 px-4 py-2 backdrop-blur md:hidden">
       <div className="flex gap-2 overflow-x-auto pb-1">

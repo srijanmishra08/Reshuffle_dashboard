@@ -5,7 +5,7 @@ export function appBaseUrl(): string {
 }
 
 export function portalInvite(input: { role: string }): { subject: string; body: string } {
-  const portal = input.role === "CLIENT" ? "client portal" : input.role === "AGENCY" ? "partner portal" : input.role === "FREELANCER" ? "freelancer portal" : "dashboard";
+  const portal = input.role === "CLIENT" ? "client portal" : input.role === "AGENCY" ? "partner portal" : input.role === "FREELANCER" ? "freelancer portal" : input.role === "SALES" ? "sales dashboard" : "dashboard";
   return {
     subject: `You have been invited to the ${signOff()} ${portal}`,
     body: [
@@ -45,6 +45,6 @@ export function followUpDigest(input: { date: string; items: DigestItem[] }): { 
   const lines = input.items.map((i) => `- ${i.label}: ${i.detail} (${i.when})`);
   return {
     subject: `Follow-ups due: ${input.items.length} on ${input.date}`,
-    body: [`Follow-ups due today or overdue:`, ``, ...lines, ``, `Open the dashboard: ${appBaseUrl()}/crm`].join("\n"),
+    body: [`Follow-ups due today or overdue:`, ``, ...lines, ``, `Open your follow-ups: ${appBaseUrl()}/follow-ups`].join("\n"),
   };
 }
