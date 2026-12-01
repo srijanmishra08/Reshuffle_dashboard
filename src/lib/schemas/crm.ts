@@ -82,8 +82,18 @@ export const interactionInputSchema = z.object({
 });
 export type InteractionInput = z.infer<typeof interactionInputSchema>;
 
-export const interactionPatchSchema = z.object({
-  done: z.boolean(),
+export const interactionPatchSchema = z
+  .object({
+    /** Mark the next action done (true) or reopen it (false). */
+    done: z.boolean().optional(),
+    /** Tie the touch to a lead of the same client, or null to detach it. */
+    dealId: z.string().trim().min(1).max(100).nullable().optional(),
+  })
+  .refine((v) => v.done !== undefined || v.dealId !== undefined, "Nothing to update");
+
+export const meetingPatchSchema = z.object({
+  /** Tie the meeting to a lead of the same client, or null to detach it. */
+  dealId: z.string().trim().min(1).max(100).nullable(),
 });
 
 export const meetingInputSchema = z.object({

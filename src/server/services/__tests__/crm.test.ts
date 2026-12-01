@@ -11,6 +11,7 @@ import {
   listDueFollowUps,
   listInteractions,
   listMeetings,
+  setMeetingLead,
   setNextActionDone,
 } from "@/server/services/interactions";
 
@@ -346,5 +347,31 @@ describe("meetings", () => {
     const list = must(await listMeetings(db, ctx, company.id));
     expect(list).toHaveLength(1);
     expect(list[0].attendees).toEqual(["A", "B"]);
+  });
+});
+
+describe("tying a touch or meeting to a lead afterwards", () => {
+  it("links, detaches and refuses a lead of another client", async () => {
+    const client = must(await createCompany(db, ctx, { name: "Late Link Co" }));
+    const stranger = must(await createCompany(db, ctx, { name: "Late Link Stranger" }));
+    const lead = must(await createDeal(db, ctx, { companyId: client.id, title: "Late link lead" }));
+    const foreign = must(await createDeal(db, ctx, { companyId: stranger.id, title: "Foreign lead" }));
+
+    const touch = must(await createInteraction(db, ctx, client.id, { type: "CALL", summary: "Logged before the lead existed" }));
+    const meeting = must(await createMeeting(db, ctx, client.id, { title: "Intro", at: new Date().toISOString() }));
+    expect(touch.dealId).toBeNull();
+
+    expect(must(await setNextActionDone(db, ctx, client.id, touch.id, { dealId: lead.id })).dealId).toBe(lead.id);
+    expect(must(await setMeetingLead(db, ctx, client.id, meeting.id, { dealId: lead.id })).dealId).toBe(lead.id);
+    expect(must(await listInteractions(db, ctx, client.id, lead.id))).toHaveLength(1);
+    expect(must(await listMeetings(db, ctx, client.id, lead.id))).toHaveLength(1);
+
+    expect((await setNextActionDone(db, ctx, client.id, touch.id, { dealId: foreign.id })).ok).toBe(false);
+    expect((await setMeetingLead(db, ctx, client.id, meeting.id, { dealId: foreign.id })).ok).toBe(false);
+    expect((await setNextActionDone(db, ctx, client.id, touch.id, {})).ok).toBe(false);
+
+    expect(must(await setNextActionDone(db, ctx, client.id, touch.id, { dealId: null })).dealId).toBeNull();
+    expect(must(await setMeetingLead(db, ctx, client.id, meeting.id, { dealId: null })).dealId).toBeNull();
+    expect((await setMeetingLead(db, otherOrg, client.id, meeting.id, { dealId: null })).ok).toBe(false);
   });
 });

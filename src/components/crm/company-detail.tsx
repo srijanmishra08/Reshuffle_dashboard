@@ -32,12 +32,41 @@ function Card({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
+/** Ties a logged touch or meeting to one of the client's leads (or detaches it). Hidden when there are no leads. */
+function LeadPicker({
+  leads,
+  value,
+  onChange,
+}: {
+  leads: { id: string; title: string }[];
+  value: string | null;
+  onChange: (dealId: string | null) => void;
+}) {
+  if (leads.length === 0) return null;
+  return (
+    <label className="mt-1 flex items-center gap-2 text-xs text-slate-500">
+      Lead
+      <select
+        value={value ?? ""}
+        onChange={(event) => onChange(event.target.value || null)}
+        className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs"
+      >
+        <option value="">Not tied to a lead</option>
+        {leads.map((lead) => (
+          <option key={lead.id} value={lead.id}>{lead.title}</option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
 export function CompanyDetail({ companyId }: { companyId: string }) {
   const router = useRouter();
   const [company, setCompany] = useState<Company | null>(null);
   const [contacts, setContacts] = useState<Contact[]>([]);
   const [interactions, setInteractions] = useState<Interaction[]>([]);
   const [meetings, setMeetings] = useState<Meeting[]>([]);
+  const [leads, setLeads] = useState<{ id: string; title: string }[]>([]);
   const [moduleOptions, setModuleOptions] = useState<{ id: string; name: string }[]>([]);
   const [message, setMessage] = useState("Loading...");
   const [loaded, setLoaded] = useState(false);
@@ -49,17 +78,19 @@ export function CompanyDetail({ companyId }: { companyId: string }) {
 
   const load = useCallback(async () => {
     const seq = ++loadSeq.current;
-    const [c, ct, it, mt] = await Promise.all([
+    const [c, ct, it, mt, hub] = await Promise.all([
       api<Company>(base),
       api<Contact[]>(`${base}/contacts`),
       api<Interaction[]>(`${base}/interactions`),
       api<Meeting[]>(`${base}/meetings`),
+      api<{ deals: { id: string; title: string }[] }>(`${base}/hub`),
     ]);
     if (seq !== loadSeq.current) return;
     setCompany(c);
     setContacts(ct);
     setInteractions(it);
     setMeetings(mt);
+    setLeads(hub.deals.map((d) => ({ id: d.id, title: d.title })));
     setLoaded(true);
     setMessage("");
   }, [base]);
@@ -147,6 +178,11 @@ export function CompanyDetail({ companyId }: { companyId: string }) {
                       {entry.i.dealId ? <> · <Link href={`/sales/${entry.i.dealId}`} className="underline">Lead</Link></> : null}
                     </p>
                     <p className="text-slate-900">{entry.i.summary}</p>
+                    <LeadPicker
+                      leads={leads}
+                      value={entry.i.dealId}
+                      onChange={(dealId) => void run(() => api(`${base}/interactions/${entry.i.id}`, { method: "PATCH", ...jsonBody({ dealId }) }), "Lead updated.")}
+                    />
                     {entry.i.nextAction ? (
                       <p className="text-xs text-slate-500">
                         Next: {entry.i.nextAction} ({formatDate(entry.i.nextActionAt)}
@@ -161,6 +197,11 @@ export function CompanyDetail({ companyId }: { companyId: string }) {
                       {entry.m.dealId ? <> · <Link href={`/sales/${entry.m.dealId}`} className="underline">Lead</Link></> : null}
                     </p>
                     <p className="text-slate-900">{entry.m.title}</p>
+                    <LeadPicker
+                      leads={leads}
+                      value={entry.m.dealId}
+                      onChange={(dealId) => void run(() => api(`${base}/meetings/${entry.m.id}`, { method: "PATCH", ...jsonBody({ dealId }) }), "Lead updated.")}
+                    />
                     {entry.m.notes ? <p className="text-xs text-slate-500">{entry.m.notes}</p> : null}
                   </li>
                 )

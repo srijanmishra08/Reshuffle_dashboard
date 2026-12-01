@@ -4,6 +4,7 @@ import { schema } from "@/server/db/client";
 import {
   interactionInputSchema,
   interactionPatchSchema,
+  meetingPatchSchema,
   meetingInputSchema,
 } from "@/lib/schemas/crm";
 import { fail, ok } from "@/server/lib/result";
@@ -154,7 +155,7 @@ export async function createInteraction(db: Db, ctx: ServiceContext, companyId: 
   return getInteraction(db, ctx, companyId, id);
 }
 
-/** Mark a pending next action as done (or reopen it). */
+/** Update a touch: mark its next action done (or reopen it) and/or tie it to a lead. */
 export async function setNextActionDone(
   db: Db,
   ctx: ServiceContext,
@@ -166,35 +167,112 @@ export async function setNextActionDone(
   if (!parsed.success) {
     return fail("VALIDATION", "Invalid update", parsed.error.flatten());
   }
+  const { done, dealId } = parsed.data;
 
   const existing = await getInteraction(db, ctx, companyId, interactionId);
   if (!existing.ok) {
     return existing;
   }
 
-  if (!existing.data.nextActionAt) {
+  if (done !== undefined && !existing.data.nextActionAt) {
     return fail("CONFLICT", "This interaction has no next action");
+  }
+
+  if (dealId && !(await dealBelongsTo(db, ctx.orgId, companyId, dealId))) {
+    return fail("VALIDATION", "That lead does not belong to this company");
   }
 
   const now = new Date();
   await db
     .update(interactions)
-    .set({ nextActionDoneAt: parsed.data.done ? now : null, updatedAt: now })
+    .set({
+      ...(done !== undefined ? { nextActionDoneAt: done ? now : null } : {}),
+      ...(dealId !== undefined ? { dealId } : {}),
+      updatedAt: now,
+    })
     .where(and(eq(interactions.id, interactionId), eq(interactions.orgId, ctx.orgId)));
+
+  if (done !== undefined) {
+    await logActivity(
+      {
+        actorId: ctx.userId,
+        action: done ? "interaction.next_action_done" : "interaction.next_action_reopened",
+        module: "crm",
+        entityType: "interaction",
+        entityId: interactionId,
+        metadata: { companyId },
+      },
+      db
+    );
+  }
+  if (dealId !== undefined) {
+    await logActivity(
+      {
+        actorId: ctx.userId,
+        action: dealId ? "interaction.linked_to_lead" : "interaction.unlinked_from_lead",
+        module: "crm",
+        entityType: "interaction",
+        entityId: interactionId,
+        metadata: { companyId, dealId },
+      },
+      db
+    );
+  }
+
+  return getInteraction(db, ctx, companyId, interactionId);
+}
+
+/** Tie a meeting to a lead of the same client afterwards, or detach it. */
+export async function setMeetingLead(
+  db: Db,
+  ctx: ServiceContext,
+  companyId: string,
+  meetingId: string,
+  raw: unknown
+) {
+  const parsed = meetingPatchSchema.safeParse(raw);
+  if (!parsed.success) {
+    return fail("VALIDATION", "Invalid update", parsed.error.flatten());
+  }
+  const { dealId } = parsed.data;
+
+  const company = await getCompany(db, ctx, companyId);
+  if (!company.ok) {
+    return company;
+  }
+
+  const found = await db
+    .select({ id: meetings.id })
+    .from(meetings)
+    .where(and(eq(meetings.id, meetingId), eq(meetings.companyId, companyId), eq(meetings.orgId, ctx.orgId)))
+    .limit(1);
+  if (!found[0]) {
+    return fail("NOT_FOUND", "Meeting not found");
+  }
+
+  if (dealId && !(await dealBelongsTo(db, ctx.orgId, companyId, dealId))) {
+    return fail("VALIDATION", "That lead does not belong to this company");
+  }
+
+  await db
+    .update(meetings)
+    .set({ dealId, updatedAt: new Date() })
+    .where(and(eq(meetings.id, meetingId), eq(meetings.orgId, ctx.orgId)));
 
   await logActivity(
     {
       actorId: ctx.userId,
-      action: parsed.data.done ? "interaction.next_action_done" : "interaction.next_action_reopened",
+      action: dealId ? "meeting.linked_to_lead" : "meeting.unlinked_from_lead",
       module: "crm",
-      entityType: "interaction",
-      entityId: interactionId,
-      metadata: { companyId },
+      entityType: "meeting",
+      entityId: meetingId,
+      metadata: { companyId, dealId },
     },
     db
   );
 
-  return getInteraction(db, ctx, companyId, interactionId);
+  const all = await listMeetings(db, ctx, companyId);
+  return all.ok ? ok(all.data.find((m) => m.id === meetingId)!) : all;
 }
 
 export type DueFollowUp = {
