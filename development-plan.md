@@ -33,8 +33,8 @@ Phases 0 to 8 are built, merged and deployed. The "done when" boxes inside each 
 | 6. Finance | Built | Ledger, receivables aging, monthly view, GST summary and CSV, finance plans. |
 | 7. Marketing, events, goals, docs | Built | `/marketing`, `/events`, `/goals`, `/docs`. Asset library not built. |
 | 8. Overview, search, notifications | Built | Real KPIs and feed, global search, notification bell. |
-| 9. Integrations | Partial | Only the invoice software link (PDF upload and next invoice number). No email, WhatsApp, calendar or accounting sync. |
-| 10. Cutover | Not recorded | No record of the two-week parallel run or a tested restore. |
+| 9. Integrations | Partial | Built: invoice software link, Gmail sending (follow-ups, invites, scope links, daily digest), WhatsApp click-to-chat. Not built: WhatsApp Cloud API, Google Calendar sync, accounting sync, overdue-invoice reminder emails. |
+| 10. Cutover | Not recorded | `docs/RUNBOOK.md` written 2026-12-02. Still open: Notion import on the real export, the backup cron, a tested restore, the two-week parallel run. |
 
 Verticals were removed on 2026-11-18 (table, columns, API and screens; migration `0025`). Where the phases below mention verticals, modules (SKUs) took their place.
 
