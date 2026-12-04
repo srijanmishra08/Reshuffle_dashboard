@@ -11,6 +11,8 @@ import {
   listDueFollowUps,
   listInteractions,
   listMeetings,
+  setInteractionDeal,
+  setMeetingDeal,
   setNextActionDone,
 } from "@/server/services/interactions";
 
@@ -174,6 +176,30 @@ describe("calls and meetings tied to a lead", () => {
     // A next action logged on a lead opens that lead from the follow-up list.
     const due = must(await listDueFollowUps(db, ctx, new Date(Date.now() + 2 * 60 * 60 * 1000))).find((f) => f.id === call.id);
     expect(due).toMatchObject({ kind: "TOUCH", dealId: leadA.id, href: `/sales/${leadA.id}` });
+  });
+});
+
+describe("attaching earlier activity to a lead", () => {
+  it("links and unlinks a touch and a meeting, and refuses another client's lead", async () => {
+    const client = must(await createCompany(db, ctx, { name: "Link Client" }));
+    const other = must(await createCompany(db, ctx, { name: "Link Other" }));
+    const lead = must(await createDeal(db, ctx, { companyId: client.id, title: "Link Lead" }));
+    const foreign = must(await createDeal(db, ctx, { companyId: other.id, title: "Link Foreign" }));
+    const touch = must(await createInteraction(db, ctx, client.id, { type: "CALL", summary: "Earlier call" }));
+    const meeting = must(await createMeeting(db, ctx, client.id, { title: "Earlier meeting", at: new Date().toISOString() }));
+
+    expect(must(await setInteractionDeal(db, ctx, client.id, touch.id, { dealId: lead.id })).dealId).toBe(lead.id);
+    must(await setMeetingDeal(db, ctx, client.id, meeting.id, { dealId: lead.id }));
+    expect(must(await listInteractions(db, ctx, client.id, lead.id)).map((i) => i.summary)).toEqual(["Earlier call"]);
+    expect(must(await listMeetings(db, ctx, client.id, lead.id)).map((m) => m.title)).toEqual(["Earlier meeting"]);
+
+    expect(await setInteractionDeal(db, ctx, client.id, touch.id, { dealId: foreign.id })).toMatchObject({ ok: false, code: "VALIDATION" });
+    expect(await setMeetingDeal(db, ctx, client.id, meeting.id, { dealId: foreign.id })).toMatchObject({ ok: false, code: "VALIDATION" });
+    expect(await setMeetingDeal(db, ctx, other.id, meeting.id, { dealId: null })).toMatchObject({ ok: false, code: "NOT_FOUND" });
+
+    expect(must(await setInteractionDeal(db, ctx, client.id, touch.id, { dealId: null })).dealId).toBeNull();
+    must(await setMeetingDeal(db, ctx, client.id, meeting.id, { dealId: null }));
+    expect(must(await listMeetings(db, ctx, client.id, lead.id))).toEqual([]);
   });
 });
 

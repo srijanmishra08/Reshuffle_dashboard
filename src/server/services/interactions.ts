@@ -6,12 +6,15 @@ import {
   interactionPatchSchema,
   meetingInputSchema,
 } from "@/lib/schemas/crm";
+import { z } from "zod";
 import { fail, ok } from "@/server/lib/result";
 import { logActivity } from "@/server/services/activity";
 import { getCompany, ownsCompany, type ServiceContext } from "@/server/services/companies";
 import { dealStageLabels, openDealStages, type DealStage } from "@/server/models/deals";
 
 const { interactions, meetings, companies, contacts, deals } = schema;
+
+const dealLinkSchema = z.object({ dealId: z.string().min(1).nullable() });
 
 const interactionColumns = {
   id: interactions.id,
@@ -205,6 +208,72 @@ export async function setNextActionDone(
   );
 
   return getInteraction(db, ctx, companyId, interactionId);
+}
+
+/**
+ * Attach a touch already logged on a client to one of that client's leads, or detach it (dealId null).
+ * Returns the updated interaction.
+ */
+export async function setInteractionDeal(
+  db: Db,
+  ctx: ServiceContext,
+  companyId: string,
+  interactionId: string,
+  raw: unknown
+) {
+  const parsed = dealLinkSchema.safeParse(raw);
+  if (!parsed.success) {
+    return fail("VALIDATION", "Invalid update", parsed.error.flatten());
+  }
+  const existing = await getInteraction(db, ctx, companyId, interactionId);
+  if (!existing.ok) {
+    return existing;
+  }
+  const { dealId } = parsed.data;
+  if (dealId && !(await dealBelongsTo(db, ctx, companyId, dealId))) {
+    return fail("VALIDATION", "That lead does not belong to this client");
+  }
+  await db
+    .update(interactions)
+    .set({ dealId, updatedAt: new Date() })
+    .where(and(eq(interactions.id, interactionId), eq(interactions.orgId, ctx.orgId)));
+  await logActivity(
+    { actorId: ctx.userId, action: "interaction.deal_linked", module: "crm", entityType: "interaction", entityId: interactionId, metadata: { companyId, dealId } },
+    db
+  );
+  return getInteraction(db, ctx, companyId, interactionId);
+}
+
+/** Same as setInteractionDeal, for a meeting. */
+export async function setMeetingDeal(db: Db, ctx: ServiceContext, companyId: string, meetingId: string, raw: unknown) {
+  const parsed = dealLinkSchema.safeParse(raw);
+  if (!parsed.success) {
+    return fail("VALIDATION", "Invalid update", parsed.error.flatten());
+  }
+  const rows = await db
+    .select({ id: meetings.id, dealId: meetings.dealId })
+    .from(meetings)
+    .where(and(eq(meetings.id, meetingId), eq(meetings.companyId, companyId), eq(meetings.orgId, ctx.orgId)))
+    .limit(1);
+  if (rows.length === 0 || !(await ownsCompany(db, ctx, companyId))) {
+    return fail("NOT_FOUND", "Meeting not found");
+  }
+  if (ctx.ownOnly && rows[0].dealId && !(await dealBelongsTo(db, ctx, companyId, rows[0].dealId))) {
+    return fail("NOT_FOUND", "Meeting not found");
+  }
+  const { dealId } = parsed.data;
+  if (dealId && !(await dealBelongsTo(db, ctx, companyId, dealId))) {
+    return fail("VALIDATION", "That lead does not belong to this client");
+  }
+  await db
+    .update(meetings)
+    .set({ dealId })
+    .where(and(eq(meetings.id, meetingId), eq(meetings.orgId, ctx.orgId)));
+  await logActivity(
+    { actorId: ctx.userId, action: "meeting.deal_linked", module: "crm", entityType: "meeting", entityId: meetingId, metadata: { companyId, dealId } },
+    db
+  );
+  return ok({ id: meetingId, dealId });
 }
 
 export type DueFollowUp = {

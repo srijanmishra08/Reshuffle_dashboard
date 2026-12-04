@@ -174,6 +174,8 @@ describe("route guards", () => {
     "companies/[id]/interactions/route.ts": ["GET", "POST"],
     "companies/[id]/interactions/[interactionId]/route.ts": ["PATCH"],
     "companies/[id]/meetings/route.ts": ["GET", "POST"],
+    "companies/[id]/interactions/[interactionId]/deal/route.ts": ["PATCH"],
+    "companies/[id]/meetings/[meetingId]/deal/route.ts": ["PATCH"],
     "followups/route.ts": ["GET"],
     "follow-ups/route.ts": ["GET", "POST"],
     "mail/send/route.ts": ["POST"],
