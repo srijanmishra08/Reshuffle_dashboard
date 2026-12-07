@@ -13,6 +13,7 @@ import {
 } from "@/lib/billing-types";
 import type { Company } from "@/lib/crm-types";
 import { StatusBadge } from "@/components/billing/status-badge";
+import { MailComposer } from "@/components/mail/mail-composer";
 
 type Line = { description: string; sacCode: string; quantity: string; rate: string; taxable: boolean };
 
@@ -38,6 +39,7 @@ export function InvoiceEditor({ invoiceId, canDelete = false }: { invoiceId?: st
   const [payMethod, setPayMethod] = useState<(typeof paymentMethods)[number]>("BANK_TRANSFER");
   const [payRef, setPayRef] = useState("");
   const [cancelReason, setCancelReason] = useState("");
+  const [reminding, setReminding] = useState(false);
 
   function hydrate(data: InvoiceDetail) {
     setInvoice(data);
@@ -165,6 +167,11 @@ export function InvoiceEditor({ invoiceId, canDelete = false }: { invoiceId?: st
             {invoice.isIssued ? (
               <a className="rounded-xl border border-slate-200 px-3 py-1.5 text-sm" href={`/api/invoices/${invoice.id}/pdf`}>Download PDF</a>
             ) : null}
+            {invoice.status === "ISSUED" || invoice.status === "PARTIALLY_PAID" ? (
+              <button type="button" className="rounded-xl border border-slate-200 px-3 py-1.5 text-sm" onClick={() => setReminding((v) => !v)}>
+                Email reminder
+              </button>
+            ) : null}
             {invoice.hasOriginalPdf ? (
               <a className="rounded-xl border border-slate-200 px-3 py-1.5 text-sm" href={`/api/invoices/${invoice.id}/original`}>Original PDF</a>
             ) : null}
@@ -183,6 +190,16 @@ export function InvoiceEditor({ invoiceId, canDelete = false }: { invoiceId?: st
             </span>
           ) : null}
         </p>
+      ) : null}
+
+      {invoice && reminding ? (
+        <MailComposer
+          kind="OUTREACH"
+          companyId={invoice.companyId}
+          defaultSubject={`Payment reminder: invoice ${invoice.number ?? ""}`.trim()}
+          defaultBody={`Hello,\n\nA gentle reminder that invoice ${invoice.number ?? ""} has a balance of ${formatINR(invoice.totalPaise - invoice.paidPaise)}${invoice.dueDate ? `, due on ${invoice.dueDate}` : ""}.\n\nPlease let us know once the payment is made, or reply if anything needs clarifying.\n\nThank you`}
+          onClose={() => setReminding(false)}
+        />
       ) : null}
 
       {message ? <p className="rounded-xl bg-slate-100 px-3 py-2 text-sm text-slate-800">{message}</p> : null}
