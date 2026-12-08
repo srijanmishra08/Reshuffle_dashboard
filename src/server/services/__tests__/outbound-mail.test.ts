@@ -4,7 +4,7 @@ import { schema, type Db } from "@/server/db/client";
 import { MailError, type MailDraft, type MailProvider } from "@/server/lib/mail/provider";
 import { createCompany } from "@/server/services/companies";
 import { createDeal } from "@/server/services/deals";
-import { MAX_ATTEMPTS, listOutbox, processQueue, sendFollowUpDigests, sendInvite, sendMail } from "@/server/services/outbound-mail";
+import { MAX_ATTEMPTS, listOutbox, processQueue, sendFollowUpDigests, sendInvite, sendOverdueInvoiceDigests, sendMail } from "@/server/services/outbound-mail";
 import { createTestDb } from "@/test/db";
 
 const ctx = { orgId: "default", userId: "user-1" };
@@ -174,6 +174,29 @@ describe("digests and outbox", () => {
     expect(provider.send.mock.calls[0][0]).toMatchObject({ to: "owner@example.test" });
     expect(provider.send.mock.calls[0][0].body).toContain("Send revised quote");
     await sendFollowUpDigests(db, "default", provider, now);
+    expect(provider.send).toHaveBeenCalledTimes(1);
+  });
+
+  it("sends admins and managers one overdue-invoice digest a day, only for unpaid past-due invoices", async () => {
+    const now = new Date("2026-04-10T04:00:00Z");
+    await db.insert(schema.user).values([
+      { id: "adm-1", name: "Admin", email: "admin@example.test", role: "ADMIN", createdAt: now, updatedAt: now },
+      { id: "mem-1", name: "Member", email: "member@example.test", role: "MEMBER", createdAt: now, updatedAt: now },
+    ]);
+    await db.insert(schema.invoices).values([
+      { companyId, status: "ISSUED", number: "TEST/2026/04/01", dueDate: "2026-04-01", totalPaise: 100000, paidPaise: 25000 },
+      { companyId, status: "ISSUED", number: "TEST/2026/04/02", dueDate: "2026-04-20", totalPaise: 50000 },
+      { companyId, status: "PAID", number: "TEST/2026/04/03", dueDate: "2026-04-01", totalPaise: 50000, paidPaise: 50000 },
+    ]);
+    const provider = okProvider();
+    expect(await sendOverdueInvoiceDigests(db, "default", provider, now)).toEqual({ overdueDigests: 1 });
+    const sent = provider.send.mock.calls[0][0];
+    expect(sent.to).toBe("admin@example.test");
+    expect(sent.body).toContain("TEST/2026/04/01");
+    expect(sent.body).toContain("750.00");
+    expect(sent.body).not.toContain("TEST/2026/04/02");
+    expect(sent.body).not.toContain("TEST/2026/04/03");
+    await sendOverdueInvoiceDigests(db, "default", provider, now);
     expect(provider.send).toHaveBeenCalledTimes(1);
   });
 

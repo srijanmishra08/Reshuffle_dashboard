@@ -2,7 +2,7 @@ import { timingSafeEqual } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { getDb } from "@/server/db/client";
 import { getMailProvider, listConnectedOrgs } from "@/server/services/mail-connection";
-import { processQueue, sendFollowUpDigests } from "@/server/services/outbound-mail";
+import { processQueue, sendFollowUpDigests, sendOverdueInvoiceDigests } from "@/server/services/outbound-mail";
 
 export const dynamic = "force-dynamic";
 
@@ -29,7 +29,8 @@ export async function GET(request: NextRequest) {
     if (!provider) continue;
     const retried = await processQueue(db, orgId, provider);
     const digests = await sendFollowUpDigests(db, orgId, provider);
-    summary.push({ orgId, ...retried, ...digests });
+    const overdue = await sendOverdueInvoiceDigests(db, orgId, provider);
+    summary.push({ orgId, ...retried, ...digests, ...overdue });
   }
   return NextResponse.json({ data: { orgs: summary } });
 }

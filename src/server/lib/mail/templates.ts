@@ -41,6 +41,20 @@ export function scopeLink(input: { path: string; title?: string | null }): { sub
 
 export type DigestItem = { label: string; detail: string; when: string };
 
+export type OverdueInvoiceItem = { number: string; client: string; dueDate: string; balancePaise: number };
+
+const inr = (paise: number) => `Rs ${new Intl.NumberFormat("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(paise / 100)}`;
+
+/** Internal note to admins and managers listing unpaid invoices past their due date. Never sent to clients. */
+export function overdueInvoiceDigest(input: { date: string; items: OverdueInvoiceItem[] }): { subject: string; body: string } {
+  const total = input.items.reduce((sum, i) => sum + i.balancePaise, 0);
+  const lines = input.items.map((i) => `- ${i.number} (${i.client}): ${inr(i.balancePaise)} due since ${i.dueDate}`);
+  return {
+    subject: `Overdue invoices: ${input.items.length} unpaid, ${inr(total)} on ${input.date}`,
+    body: [`Invoices past their due date with a balance:`, ``, ...lines, ``, `Total outstanding: ${inr(total)}`, `Open invoices: ${appBaseUrl()}/invoices`].join("\n"),
+  };
+}
+
 export function followUpDigest(input: { date: string; items: DigestItem[] }): { subject: string; body: string } {
   const lines = input.items.map((i) => `- ${i.label}: ${i.detail} (${i.when})`);
   return {

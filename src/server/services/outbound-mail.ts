@@ -1,8 +1,8 @@
-import { and, desc, eq, inArray, isNotNull, isNull, lte, ne } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, isNull, lt, lte, ne } from "drizzle-orm";
 import { mailInviteSchema, mailSendSchema, outboxQuerySchema } from "@/lib/schemas/mail";
 import type { Db } from "@/server/db/client";
 import { schema } from "@/server/db/client";
-import { followUpDigest, portalInvite, scopeLink, type DigestItem } from "@/server/lib/mail/templates";
+import { followUpDigest, overdueInvoiceDigest, portalInvite, scopeLink, type DigestItem, type OverdueInvoiceItem } from "@/server/lib/mail/templates";
 import { MailError, type MailProvider } from "@/server/lib/mail/provider";
 import { fail, ok, type Result } from "@/server/lib/result";
 import { logActivity } from "@/server/services/activity";
@@ -11,7 +11,7 @@ import { getMailProvider, markRevoked } from "@/server/services/mail-connection"
 import { openDealStages } from "@/server/models/deals";
 import type { MailKind } from "@/server/db/schema/mail";
 
-const { outboundMessages, companies, contacts, deals, scopes, allowedEmails, interactions, user } = schema;
+const { outboundMessages, companies, contacts, deals, scopes, allowedEmails, interactions, user, invoices } = schema;
 
 export const MAX_ATTEMPTS = 5;
 /** `entityType` of an email queued for a lead's follow-up date; `entityId` is `<dealId>:<YYYY-MM-DD>`. */
@@ -360,6 +360,40 @@ export async function processQueue(db: Db, orgId: string, provider: MailProvider
     if (after.entityType === FOLLOW_UP_ENTITY) followUps += 1;
   }
   return { attempted: due.length, sent, followUps };
+}
+
+/** One internal email per admin and manager listing unpaid invoices past their due date. Once per person per day; nothing goes to clients. */
+export async function sendOverdueInvoiceDigests(db: Db, orgId: string, provider: MailProvider, now = new Date()) {
+  const today = istDay(now);
+  const rows = await db
+    .select({ number: invoices.number, client: companies.name, dueDate: invoices.dueDate, total: invoices.totalPaise, paid: invoices.paidPaise })
+    .from(invoices)
+    .innerJoin(companies, eq(companies.id, invoices.companyId))
+    .where(and(eq(invoices.orgId, orgId), inArray(invoices.status, ["ISSUED", "PARTIALLY_PAID"]), isNotNull(invoices.number), isNotNull(invoices.dueDate), lt(invoices.dueDate, today)))
+    .orderBy(invoices.dueDate)
+    .limit(100);
+  const items: OverdueInvoiceItem[] = rows
+    .map((r) => ({ number: r.number ?? "", client: r.client, dueDate: r.dueDate ?? today, balancePaise: r.total - r.paid }))
+    .filter((i) => i.balancePaise > 0);
+  if (items.length === 0) return { overdueDigests: 0 };
+
+  const people = await db
+    .select({ id: user.id, email: user.email })
+    .from(user)
+    .where(and(eq(user.orgId, orgId), eq(user.active, true), inArray(user.role, ["ADMIN", "MANAGER"])));
+
+  const content = overdueInvoiceDigest({ date: today, items });
+  let overdueDigests = 0;
+  for (const person of people) {
+    const result = await enqueue(
+      db,
+      { orgId, userId: person.id },
+      { kind: "DIGEST", to: person.email, ...content, idempotencyKey: `overdue:${person.id}:${today}`, entityType: "user", entityId: person.id },
+      { provider, now }
+    );
+    if (result.ok && result.data.status === "SENT") overdueDigests += 1;
+  }
+  return { overdueDigests };
 }
 
 /** One email per team member listing their follow-ups due today or overdue. Once per person per day. */
