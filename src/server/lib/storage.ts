@@ -8,6 +8,12 @@ export type Storage = {
   remove(bucket: string, path: string): Promise<void>;
 };
 
+/** What the backup job needs on top of plain file storage: make the private bucket, and list files for pruning. */
+export type BackupStorage = Storage & {
+  ensureBucket(bucket: string): Promise<void>;
+  list(bucket: string, prefix: string): Promise<string[]>;
+};
+
 function config() {
   const base = process.env.SUPABASE_URL?.replace(/\/$/, "");
   const key = process.env.SUPABASE_SECRET_KEY;
@@ -15,7 +21,7 @@ function config() {
   return { base, headers: { Authorization: `Bearer ${key}`, apikey: key } };
 }
 
-export const supabaseStorage: Storage = {
+export const supabaseStorage: BackupStorage = {
   async put(bucket, path, body, contentType) {
     const { base, headers } = config();
     const res = await fetch(`${base}/storage/v1/object/${bucket}/${path}`, {
@@ -36,5 +42,27 @@ export const supabaseStorage: Storage = {
     const { base, headers } = config();
     const res = await fetch(`${base}/storage/v1/object/${bucket}/${path}`, { method: "DELETE", headers });
     if (!res.ok && res.status !== 404) throw new Error(`Storage could not delete the file (${res.status})`);
+  },
+  async ensureBucket(bucket) {
+    const { base, headers } = config();
+    const res = await fetch(`${base}/storage/v1/bucket`, {
+      method: "POST",
+      headers: { ...headers, "content-type": "application/json" },
+      body: JSON.stringify({ id: bucket, name: bucket, public: false }),
+    });
+    // 409 (or a 400 that says the bucket exists) means it is already there.
+    if (!res.ok && res.status !== 409 && res.status !== 400) throw new Error(`Storage could not create the bucket (${res.status})`);
+  },
+  async list(bucket, prefix) {
+    const { base, headers } = config();
+    const res = await fetch(`${base}/storage/v1/object/list/${bucket}`, {
+      method: "POST",
+      headers: { ...headers, "content-type": "application/json" },
+      body: JSON.stringify({ prefix, limit: 1000 }),
+      cache: "no-store",
+    });
+    if (!res.ok) throw new Error(`Storage could not list files (${res.status})`);
+    const rows = (await res.json()) as { name: string }[];
+    return rows.map((r) => r.name);
   },
 };

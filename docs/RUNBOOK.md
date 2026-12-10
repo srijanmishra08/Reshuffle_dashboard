@@ -27,7 +27,9 @@ Set new values in the Vercel Production environment, then redeploy. Do not print
 
 ## Back up and restore
 
-There is no backup cron yet (Phase 10, item 5 is still open).
+A cron (`/api/cron/backup`, 03:30 UTC, protected by `CRON_SECRET`) saves a gzipped JSON copy of every table to the private Supabase bucket `database-backups` as `daily/YYYY-MM-DD.json.gz`, creating the bucket if needed, and deletes copies older than 30 days (`services/backup.ts`). Sign-in sessions, OAuth tokens and rate limits are left out. PAN and bank fields stay encrypted, so a restore also needs the same `APP_ENCRYPTION_KEY`. It needs `SUPABASE_URL` and `SUPABASE_SECRET_KEY` set on Vercel Production.
+
+To restore: create a fresh Supabase project, apply the migrations (`npm run db:migrate`), download the file from the bucket, and call `restoreBackup(db, file)` from `src/server/services/backup.ts`. It refuses to run if any table already has rows. The round trip is covered by `backup.test.ts` on in-memory Postgres; a restore into a real throwaway project has **not** been done yet.
 
 - Turn on Supabase backups for the project (paid tier gives daily backups; the free tier has no point-in-time recovery) and take a periodic `pg_dump` kept outside the repo.
 - To copy the whole database and storage buckets to another project, use `scripts/copy-database.ts` (`--check`, `--copy`, `--verify`; details in `handoff.md` section 13). It never changes the source.
