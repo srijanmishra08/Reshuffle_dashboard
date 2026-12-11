@@ -27,7 +27,7 @@ Set new values in the Vercel Production environment, then redeploy. Do not print
 
 ## Back up and restore
 
-There is no backup cron yet (Phase 10, item 5 is still open).
+`/api/cron/backup` runs daily at 03:30 UTC (`vercel.json`, protected by `CRON_SECRET`). It writes every public table as one gzip JSON file (`daily/YYYY-MM-DD.json.gz`, skipping sign-in sessions) to the private Supabase Storage bucket `db-backups` (created on first run) and deletes files older than 30 days. A failed run returns 500 and shows in the Vercel logs. Restoring from a dump is not automated: download the file, gunzip it, and load each table's rows into a fresh database that has had `npm run db:migrate` applied (for example with `jsonb_populate_recordset`, as `scripts/copy-database.ts` does).
 
 - Turn on Supabase backups for the project (paid tier gives daily backups; the free tier has no point-in-time recovery) and take a periodic `pg_dump` kept outside the repo.
 - To copy the whole database and storage buckets to another project, use `scripts/copy-database.ts` (`--check`, `--copy`, `--verify`; details in `handoff.md` section 13). It never changes the source.

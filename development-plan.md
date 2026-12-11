@@ -345,7 +345,7 @@ Do these only after the cutover in Phase 10 has stuck.
 2. Make Notion read-only for the team and add a "moved to dashboard" banner on each top-level page.
 3. Run in parallel for two weeks: all new work goes in the dashboard. Keep a running list of gaps and fix them.
 4. Archive: export Notion again as a final backup and store it outside the repo.
-5. Set up the backup cron (`/api/cron/backup` → Blob, keep 30 days) and test one restore.
+5. Set up the backup cron (`/api/cron/backup` → private Supabase bucket `db-backups`, keep 30 days; built 2026-12-11) and test one restore (still to do).
 6. Write `docs/RUNBOOK.md`: how to add a user, rotate keys, restore a backup, start a new FY number series, and fix a wrong invoice (credit note).
 
 **Done when**

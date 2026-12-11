@@ -38,3 +38,42 @@ export const supabaseStorage: Storage = {
     if (!res.ok && res.status !== 404) throw new Error(`Storage could not delete the file (${res.status})`);
   },
 };
+
+/** What the nightly backup needs from storage: make a private bucket, write, list and delete files. */
+export type BackupStorage = {
+  ensureBucket(bucket: string): Promise<void>;
+  put(bucket: string, path: string, body: Buffer, contentType: string): Promise<void>;
+  list(bucket: string, prefix: string): Promise<string[]>;
+  remove(bucket: string, path: string): Promise<void>;
+};
+
+export const supabaseBackupStorage: BackupStorage = {
+  async ensureBucket(bucket) {
+    const { base, headers } = config();
+    const res = await fetch(`${base}/storage/v1/bucket`, {
+      method: "POST",
+      headers: { ...headers, "content-type": "application/json" },
+      body: JSON.stringify({ id: bucket, name: bucket, public: false }),
+    });
+    // 400/409 mean it already exists.
+    if (!res.ok && res.status !== 400 && res.status !== 409) throw new Error(`Storage could not create the bucket (${res.status})`);
+  },
+  put: supabaseStorage.put,
+  remove: supabaseStorage.remove,
+  async list(bucket, prefix) {
+    const { base, headers } = config();
+    const names: string[] = [];
+    for (let offset = 0; ; offset += 100) {
+      const res = await fetch(`${base}/storage/v1/object/list/${bucket}`, {
+        method: "POST",
+        headers: { ...headers, "content-type": "application/json" },
+        body: JSON.stringify({ prefix, limit: 100, offset }),
+      });
+      if (!res.ok) throw new Error(`Storage could not list files (${res.status})`);
+      const page = (await res.json()) as { name: string }[];
+      names.push(...page.map((f) => (prefix ? `${prefix}/${f.name}` : f.name)));
+      if (page.length < 100) break;
+    }
+    return names;
+  },
+};
