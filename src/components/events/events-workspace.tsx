@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, jsonBody } from "@/lib/api";
 import { formatINR, toPaise } from "@/server/lib/money";
+import { EventMoney } from "@/components/events/event-money";
 
 const STATUSES = ["PLANNED", "CONFIRMED", "EXECUTED", "ARCHIVED"] as const;
 type Status = (typeof STATUSES)[number];
@@ -166,6 +167,7 @@ function EventDetailPanel({ id, onChanged, onClose }: { id: string; onChanged: (
   const [regContact, setRegContact] = useState("");
   const [csv, setCsv] = useState("");
   const [price, setPrice] = useState("");
+  const [version, setVersion] = useState(0);
   const request = useRef(0);
 
   const load = useCallback(async () => {
@@ -175,6 +177,7 @@ function EventDetailPanel({ id, onChanged, onClose }: { id: string; onChanged: (
       if (mine === request.current) {
         setEvent(data);
         setPrice((data.ticketPricePaise / 100).toFixed(2));
+        setVersion((v) => v + 1);
       }
     } catch (e) {
       if (mine === request.current) setError(e instanceof Error ? e.message : "Could not load event");
@@ -214,7 +217,7 @@ function EventDetailPanel({ id, onChanged, onClose }: { id: string; onChanged: (
   }
 
   async function remove() {
-    if (!window.confirm("Delete this event, its team and registrations?")) return;
+    if (!window.confirm("Delete this event, its team and registrations? Their ticket income leaves the ledger; costs entered here stay.")) return;
     try {
       await api(`/api/events/${id}`, { method: "DELETE" });
       onChanged();
@@ -246,7 +249,7 @@ function EventDetailPanel({ id, onChanged, onClose }: { id: string; onChanged: (
         <div><dt className="text-xs text-slate-500">Registered</dt><dd className="font-medium">{event.registered}{event.capacity != null ? ` / ${event.capacity}` : ""}</dd></div>
         <div><dt className="text-xs text-slate-500">Paid</dt><dd className="font-medium">{event.paidCount}</dd></div>
         <div><dt className="text-xs text-slate-500">Attended</dt><dd className="font-medium">{event.attendedCount}</dd></div>
-        <div><dt className="text-xs text-slate-500">Ticket revenue</dt><dd className="font-medium">{formatINR(event.revenuePaise)}</dd></div>
+        <div><dt className="text-xs text-slate-500">Paid × price</dt><dd className="font-medium">{formatINR(event.revenuePaise)}</dd></div>
       </dl>
 
       <div className="flex flex-wrap items-end gap-2 text-sm">
@@ -258,6 +261,8 @@ function EventDetailPanel({ id, onChanged, onClose }: { id: string; onChanged: (
         {event.sheetUrl ? <a href={event.sheetUrl} target="_blank" rel="noreferrer noopener" className="underline">Workshop sheet</a> : null}
         {event.docUrl ? <a href={event.docUrl} target="_blank" rel="noreferrer noopener" className="underline">Event doc</a> : null}
       </div>
+
+      <EventMoney eventId={id} version={version} />
 
       <div className="grid gap-6 md:grid-cols-2">
         <div>

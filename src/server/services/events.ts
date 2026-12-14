@@ -1,6 +1,7 @@
 import { and, asc, count, desc, eq, sql } from "drizzle-orm";
 import type { Db } from "@/server/db/client";
 import { schema } from "@/server/db/client";
+import { eventMoneyInputSchema } from "@/lib/schemas/finance";
 import {
   eventInputSchema,
   eventListQuerySchema,
@@ -15,8 +16,55 @@ import { fail, ok } from "@/server/lib/result";
 import { logActivity } from "@/server/services/activity";
 import type { ServiceContext } from "@/server/services/companies";
 import { createDeal } from "@/server/services/deals";
+import { createEntry } from "@/server/services/finance";
+import { type DbOrTx, todayIst } from "@/server/services/invoices";
 
-const { events, eventTeam, eventRegistrations, companies } = schema;
+const { events, eventTeam, eventRegistrations, companies, ledgerEntries } = schema;
+
+type EventRow = typeof events.$inferSelect;
+
+/**
+ * Keeps the ledger in step with one signup. A paid signup at a ticket price above zero has exactly one INCOME entry
+ * (source EVENT_TICKET, the signup id), dated the day it was marked paid at the price of that day; unpaid or free has none.
+ * Changing the ticket price later leaves entries already booked alone, since that is what was collected.
+ */
+async function syncTicketIncome(
+  db: DbOrTx,
+  ctx: ServiceContext,
+  event: EventRow,
+  reg: { id: string; name: string; paid: boolean }
+) {
+  if (reg.paid && event.ticketPricePaise > 0) {
+    await db
+      .insert(ledgerEntries)
+      .values({
+        orgId: ctx.orgId,
+        kind: "INCOME",
+        entryDate: todayIst(),
+        amountPaise: event.ticketPricePaise,
+        description: `Ticket: ${reg.name}`.slice(0, 300),
+        eventId: event.id,
+        sourceType: "EVENT_TICKET",
+        sourceId: reg.id,
+        createdBy: ctx.userId,
+      })
+      .onConflictDoNothing();
+  } else {
+    await removeTicketIncome(db, ctx, reg.id);
+  }
+}
+
+function removeTicketIncome(db: DbOrTx, ctx: ServiceContext, regId: string) {
+  return db
+    .delete(ledgerEntries)
+    .where(
+      and(
+        eq(ledgerEntries.orgId, ctx.orgId),
+        eq(ledgerEntries.sourceType, "EVENT_TICKET"),
+        eq(ledgerEntries.sourceId, regId)
+      )
+    );
+}
 
 function audit(db: Db, ctx: ServiceContext, action: string, id: string) {
   return logActivity(
@@ -112,11 +160,26 @@ export async function updateEvent(db: Db, ctx: ServiceContext, id: string, raw: 
   return getEvent(db, ctx, id);
 }
 
+/**
+ * Deleting an event removes its signups and with them their ticket income. Costs and other income typed in on the event
+ * are ordinary ledger entries: they stay in the ledger, no longer linked to an event.
+ */
 export async function deleteEvent(db: Db, ctx: ServiceContext, id: string) {
-  const removed = await db
-    .delete(events)
-    .where(and(eq(events.id, id), eq(events.orgId, ctx.orgId)))
-    .returning({ id: events.id });
+  const removed = await db.transaction(async (tx) => {
+    await tx
+      .delete(ledgerEntries)
+      .where(
+        and(
+          eq(ledgerEntries.orgId, ctx.orgId),
+          eq(ledgerEntries.eventId, id),
+          eq(ledgerEntries.sourceType, "EVENT_TICKET")
+        )
+      );
+    return tx
+      .delete(events)
+      .where(and(eq(events.id, id), eq(events.orgId, ctx.orgId)))
+      .returning({ id: events.id });
+  });
   if (removed.length === 0) return fail("NOT_FOUND", "Event not found");
   await audit(db, ctx, "deleted", id);
   return ok({ id });
@@ -171,7 +234,13 @@ async function insertRegistrations(
       return fail("CONFLICT", `Capacity is ${event.capacity}; ${n} already registered`);
     }
   }
-  await db.insert(eventRegistrations).values(rows.map((r) => ({ orgId: ctx.orgId, eventId, ...r })));
+  await db.transaction(async (tx) => {
+    const inserted = await tx
+      .insert(eventRegistrations)
+      .values(rows.map((r) => ({ orgId: ctx.orgId, eventId, ...r })))
+      .returning({ id: eventRegistrations.id, name: eventRegistrations.name, paid: eventRegistrations.paid });
+    for (const reg of inserted) if (reg.paid) await syncTicketIncome(tx, ctx, event, reg);
+  });
   await audit(db, ctx, "registrations_added", eventId);
   return getEvent(db, ctx, eventId);
 }
@@ -185,33 +254,43 @@ export async function updateRegistration(
 ) {
   const parsed = registrationPatchSchema.safeParse(raw);
   if (!parsed.success) return fail("VALIDATION", "Invalid registration", parsed.error.flatten());
-  const updated = await db
-    .update(eventRegistrations)
-    .set(parsed.data)
-    .where(
-      and(
-        eq(eventRegistrations.id, regId),
-        eq(eventRegistrations.eventId, eventId),
-        eq(eventRegistrations.orgId, ctx.orgId)
+  const event = await findEvent(db, ctx, eventId);
+  if (!event) return fail("NOT_FOUND", "Event not found");
+  const updated = await db.transaction(async (tx) => {
+    const rows = await tx
+      .update(eventRegistrations)
+      .set(parsed.data)
+      .where(
+        and(
+          eq(eventRegistrations.id, regId),
+          eq(eventRegistrations.eventId, eventId),
+          eq(eventRegistrations.orgId, ctx.orgId)
+        )
       )
-    )
-    .returning({ id: eventRegistrations.id });
+      .returning({ id: eventRegistrations.id, name: eventRegistrations.name, paid: eventRegistrations.paid });
+    if (rows[0] && parsed.data.paid !== undefined) await syncTicketIncome(tx, ctx, event, rows[0]);
+    return rows;
+  });
   if (updated.length === 0) return fail("NOT_FOUND", "Registration not found");
   await audit(db, ctx, "registration_updated", eventId);
   return getEvent(db, ctx, eventId);
 }
 
 export async function removeRegistration(db: Db, ctx: ServiceContext, eventId: string, regId: string) {
-  const removed = await db
-    .delete(eventRegistrations)
-    .where(
-      and(
-        eq(eventRegistrations.id, regId),
-        eq(eventRegistrations.eventId, eventId),
-        eq(eventRegistrations.orgId, ctx.orgId)
+  const removed = await db.transaction(async (tx) => {
+    const rows = await tx
+      .delete(eventRegistrations)
+      .where(
+        and(
+          eq(eventRegistrations.id, regId),
+          eq(eventRegistrations.eventId, eventId),
+          eq(eventRegistrations.orgId, ctx.orgId)
+        )
       )
-    )
-    .returning({ id: eventRegistrations.id });
+      .returning({ id: eventRegistrations.id });
+    if (rows.length > 0) await removeTicketIncome(tx, ctx, regId);
+    return rows;
+  });
   if (removed.length === 0) return fail("NOT_FOUND", "Registration not found");
   await audit(db, ctx, "registration_removed", eventId);
   return getEvent(db, ctx, eventId);
@@ -251,4 +330,42 @@ export async function makeLeadFromRegistration(db: Db, ctx: ServiceContext, even
   await db.update(eventRegistrations).set({ dealId: deal.data.id }).where(eq(eventRegistrations.id, regId));
   await audit(db, ctx, "registration_made_lead", eventId);
   return ok({ dealId: deal.data.id, created: true });
+}
+
+/**
+ * The event's money as the ledger sees it: ticket income booked from paid signups, other income and costs entered on the
+ * event, and the net. For admins and managers (the route checks), since it lists ledger entries.
+ */
+export async function getEventMoney(db: Db, ctx: ServiceContext, id: string) {
+  const event = await findEvent(db, ctx, id);
+  if (!event) return fail("NOT_FOUND", "Event not found");
+  const entries = await db
+    .select()
+    .from(ledgerEntries)
+    .where(and(eq(ledgerEntries.orgId, ctx.orgId), eq(ledgerEntries.eventId, id)))
+    .orderBy(desc(ledgerEntries.entryDate), desc(ledgerEntries.createdAt));
+  const sum = (pick: (e: (typeof entries)[number]) => boolean) =>
+    entries.filter(pick).reduce((total, e) => total + e.amountPaise, 0);
+  const ticketIncomePaise = sum((e) => e.kind === "INCOME" && e.sourceType === "EVENT_TICKET");
+  const otherIncomePaise = sum((e) => e.kind === "INCOME" && e.sourceType !== "EVENT_TICKET");
+  const costsPaise = sum((e) => e.kind === "EXPENSE");
+  return ok({
+    eventId: id,
+    ticketIncomePaise,
+    otherIncomePaise,
+    costsPaise,
+    netPaise: ticketIncomePaise + otherIncomePaise - costsPaise,
+    entries,
+  });
+}
+
+/** Adds a cost or other income to an event as a manual ledger entry, so it shows in Finance and can be deleted there. */
+export async function addEventMoney(db: Db, ctx: ServiceContext, id: string, raw: unknown) {
+  const parsed = eventMoneyInputSchema.safeParse(raw);
+  if (!parsed.success) return fail("VALIDATION", "Invalid entry", parsed.error.flatten());
+  if (!(await findEvent(db, ctx, id))) return fail("NOT_FOUND", "Event not found");
+  const created = await createEntry(db, ctx, { ...parsed.data, eventId: id });
+  if (!created.ok) return created;
+  await audit(db, ctx, "money_added", id);
+  return getEventMoney(db, ctx, id);
 }

@@ -11,7 +11,7 @@ import { fail, ok } from "@/server/lib/result";
 import { logActivity } from "@/server/services/activity";
 import type { ServiceContext } from "@/server/services/companies";
 
-const { ledgerEntries, expenseCategories, payments } = schema;
+const { ledgerEntries, expenseCategories, payments, events } = schema;
 
 function audit(db: Db, ctx: ServiceContext, action: string, id: string, metadata?: Record<string, unknown>) {
   return logActivity(
@@ -54,6 +54,14 @@ export async function createEntry(db: Db, ctx: ServiceContext, raw: unknown) {
       .limit(1);
     if (cat.length === 0) return fail("VALIDATION", "Unknown category");
   }
+  if (input.eventId) {
+    const ev = await db
+      .select({ id: events.id })
+      .from(events)
+      .where(and(eq(events.id, input.eventId), eq(events.orgId, ctx.orgId)))
+      .limit(1);
+    if (ev.length === 0) return fail("VALIDATION", "Unknown event");
+  }
 
   const inserted = await db
     .insert(ledgerEntries)
@@ -66,6 +74,7 @@ export async function createEntry(db: Db, ctx: ServiceContext, raw: unknown) {
       description: input.description,
       companyId: input.companyId ?? null,
       projectId: input.projectId ?? null,
+      eventId: input.eventId ?? null,
       sourceType: "MANUAL",
       createdBy: ctx.userId,
     })
@@ -88,7 +97,7 @@ export async function listEntries(db: Db, ctx: ServiceContext, rawQuery: unknown
   return ok(rows);
 }
 
-/** Only manual entries can be deleted. Automatic ones follow the payment or payout they came from. */
+/** Only manual entries can be deleted. Automatic ones follow the payment, payout or paid event signup they came from. */
 export async function deleteEntry(db: Db, ctx: ServiceContext, id: string) {
   const rows = await db
     .select()

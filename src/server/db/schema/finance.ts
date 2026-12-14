@@ -1,12 +1,13 @@
 import { index, integer, pgTable, text, uniqueIndex } from "drizzle-orm/pg-core";
 import { newId } from "@/lib/ids";
 import { ts } from "./_cols";
+import { events } from "./events";
 
 const createdAt = () => ts("created_at").notNull().defaultNow();
 
 export const ledgerKindValues = ["INCOME", "EXPENSE"] as const;
 export type LedgerKind = (typeof ledgerKindValues)[number];
-export const ledgerSourceValues = ["MANUAL", "PAYMENT", "PAYOUT"] as const;
+export const ledgerSourceValues = ["MANUAL", "PAYMENT", "PAYOUT", "EVENT_TICKET"] as const;
 export type LedgerSource = (typeof ledgerSourceValues)[number];
 
 export const expenseCategories = pgTable(
@@ -37,6 +38,8 @@ export const ledgerEntries = pgTable(
     description: text("description").notNull().default(""),
     companyId: text("company_id"),
     projectId: text("project_id"),
+    /** The event this money belongs to: ticket income (source EVENT_TICKET) or a cost or sponsorship entered on the event. */
+    eventId: text("event_id").references(() => events.id, { onDelete: "set null" }),
     sourceType: text("source_type").notNull().default("MANUAL"),
     sourceId: text("source_id"),
     createdBy: text("created_by"),
@@ -44,6 +47,7 @@ export const ledgerEntries = pgTable(
   },
   (t) => [
     index("idx_ledger_org_date").on(t.orgId, t.entryDate),
+    index("idx_ledger_org_event").on(t.orgId, t.eventId),
     uniqueIndex("uq_ledger_source").on(t.orgId, t.sourceType, t.sourceId),
   ]
 ).enableRLS();

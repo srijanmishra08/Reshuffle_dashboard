@@ -13,7 +13,11 @@ export const ledgerEntryInputSchema = z.object({
   description: z.string().trim().max(300).default(""),
   companyId: z.string().nullable().optional(),
   projectId: z.string().nullable().optional(),
+  eventId: z.string().nullable().optional(),
 });
+
+/** Money entered on an event page: a cost (EXPENSE) or other income such as a sponsorship. The event comes from the URL. */
+export const eventMoneyInputSchema = ledgerEntryInputSchema.omit({ companyId: true, projectId: true, eventId: true });
 
 export const ledgerQuerySchema = z.object({
   kind: z.enum(ledgerKindValues).optional(),
