@@ -11,6 +11,7 @@ import {
   FileSpreadsheet,
   FileText,
   Handshake,
+  Inbox,
   KeyRound,
   LayoutDashboard,
   Mail,
@@ -101,6 +102,7 @@ export const departments: Department[] = [
     description: "Getting client work done: projects and their progress, app builds and the freelancers doing the work.",
     icon: Briefcase,
     items: [
+      { title: "Client requests", href: "/requests", description: "Bugs, changes and new features clients send as text or voice notes, triaged by AI.", icon: Inbox },
       { title: "Projects", href: "/projects", description: "Progress of every project, task boards and milestones.", icon: Briefcase },
       { title: "App development", href: "/app-dev", description: "Sprints, bugs and deployment lifecycle.", icon: Code2 },
       { title: "Freelancers", href: "/freelancers", description: "Availability, assignments and payouts.", icon: UserSquare2 },

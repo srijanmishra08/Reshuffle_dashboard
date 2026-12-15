@@ -23,6 +23,7 @@ const {
   scopes,
   questionnaires,
 } = schema;
+const { clientRequests } = schema;
 
 /** `2026-11-17` plus `n` days. */
 function addDays(ymd: string, n: number): string {
@@ -153,6 +154,8 @@ export async function removeDemo(db: Db, actorId: string) {
   await db.delete(scopes).where(eq(scopes.orgId, DEMO_ORG));
   await db.delete(deals).where(eq(deals.orgId, DEMO_ORG));
   await db.delete(questionnaires).where(eq(questionnaires.orgId, DEMO_ORG));
+  // A previewing admin may have sent a request from the demo client portal; its updates cascade.
+  await db.delete(clientRequests).where(eq(clientRequests.orgId, DEMO_ORG));
   await db.delete(deliveryProjects).where(eq(deliveryProjects.orgId, DEMO_ORG));
   await db.delete(companies).where(eq(companies.orgId, DEMO_ORG));
   await db.delete(agencies).where(eq(agencies.orgId, DEMO_ORG));

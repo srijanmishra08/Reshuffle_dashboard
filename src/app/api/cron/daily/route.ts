@@ -2,6 +2,7 @@ import { timingSafeEqual } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { getDb } from "@/server/db/client";
 import { markOverdue } from "@/server/services/invoices";
+import { retryPendingTriage } from "@/server/services/client-requests";
 
 export const dynamic = "force-dynamic";
 
@@ -20,6 +21,9 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const overdueMarked = await markOverdue(getDb());
-  return NextResponse.json({ data: { overdueMarked } });
+  const db = getDb();
+  const overdueMarked = await markOverdue(db);
+  // Client requests whose transcription and triage never ran (the function stopped early).
+  const requestsRetriaged = await retryPendingTriage(db).catch(() => 0);
+  return NextResponse.json({ data: { overdueMarked, requestsRetriaged } });
 }

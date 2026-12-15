@@ -313,6 +313,19 @@ export async function sendMail(db: Db, ctx: ServiceContext, raw: unknown, option
   );
 }
 
+/**
+ * A message the dashboard sends on its own (client request notices). Same outbox, idempotency and retries as a
+ * manual send; returns CONFLICT when Gmail is not connected, which callers treat as "not emailed".
+ */
+export async function sendSystemMail(
+  db: Db,
+  ctx: ServiceContext,
+  input: { kind: MailKind; to: string; subject: string; body: string; idempotencyKey: string; entityType: string; entityId: string; companyId?: string | null },
+  options: Options = {}
+) {
+  return enqueue(db, ctx, input, options);
+}
+
 /** Admin send: tells someone who was just given access how to sign in. Only emails on the allowlist can be invited. */
 export async function sendInvite(db: Db, ctx: ServiceContext, raw: unknown, options: Options = {}) {
   const parsed = mailInviteSchema.safeParse(raw);

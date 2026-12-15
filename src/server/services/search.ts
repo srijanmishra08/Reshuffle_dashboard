@@ -5,6 +5,7 @@ import { ok } from "@/server/lib/result";
 import type { ServiceContext } from "@/server/services/companies";
 import { listDueFollowUps } from "@/server/services/interactions";
 import { todayIst } from "@/server/services/invoices";
+import { requestTypeLabels, type RequestType } from "@/lib/schemas/client-requests";
 
 const {
   companies,
@@ -24,6 +25,7 @@ const {
   people,
   events,
   goals,
+  clientRequests,
 } = schema;
 
 export type SearchHit = { type: string; id: string; title: string; subtitle: string; href: string };
@@ -211,7 +213,7 @@ export async function listNotices(db: Db, ctx: ServiceContext, opts: { includeBi
   const today = todayIst(now);
   const weekAgo = new Date(now.getTime() - 7 * DAY_MS);
 
-  const [overdue, followUps, accepted, lateMilestones, duePayouts, reviewTasks, lateTasks] = await Promise.all([
+  const [overdue, followUps, accepted, lateMilestones, duePayouts, reviewTasks, lateTasks, newRequests] = await Promise.all([
     opts.includeBilling
       ? db
           .select({ id: invoices.id, number: invoices.number, dueDate: invoices.dueDate, companyName: companies.name })
@@ -269,9 +271,24 @@ export async function listNotices(db: Db, ctx: ServiceContext, opts: { includeBi
         )
       )
       .limit(20),
+    db
+      .select({ id: clientRequests.id, title: clientRequests.title, type: clientRequests.type, priority: clientRequests.priority, companyName: companies.name })
+      .from(clientRequests)
+      .innerJoin(companies, eq(companies.id, clientRequests.companyId))
+      .where(and(eq(clientRequests.orgId, ctx.orgId), eq(clientRequests.status, "NEW")))
+      .orderBy(desc(clientRequests.createdAt))
+      .limit(20),
   ]);
 
   const notices: Notice[] = [
+    ...newRequests.map((r) => ({
+      id: `req-${r.id}`,
+      kind: r.priority === "URGENT" ? "Urgent client request" : "Client request",
+      title: `${r.companyName}: ${r.title}`,
+      detail: requestTypeLabels[r.type as RequestType] ?? r.type,
+      href: `/requests?open=${r.id}`,
+      tone: r.priority === "URGENT" || r.priority === "HIGH" ? ("warn" as const) : ("info" as const),
+    })),
     ...overdue.map((i) => ({
       id: `inv-${i.id}`,
       kind: "Invoice overdue",
