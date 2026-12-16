@@ -2,7 +2,7 @@ import { and, desc, eq, inArray, isNotNull, isNull, lte, ne } from "drizzle-orm"
 import { mailInviteSchema, mailSendSchema, outboxQuerySchema } from "@/lib/schemas/mail";
 import type { Db } from "@/server/db/client";
 import { schema } from "@/server/db/client";
-import { followUpDigest, portalInvite, scopeLink, type DigestItem } from "@/server/lib/mail/templates";
+import { followUpDigest, portalInvite, requestUpdate, scopeLink, type DigestItem } from "@/server/lib/mail/templates";
 import { MailError, type MailProvider } from "@/server/lib/mail/provider";
 import { fail, ok, type Result } from "@/server/lib/result";
 import { logActivity } from "@/server/services/activity";
@@ -309,6 +309,25 @@ export async function sendMail(db: Db, ctx: ServiceContext, raw: unknown, option
       contactId: input.contactId,
       dealId: input.dealId,
     },
+    options
+  );
+}
+
+/**
+ * Tells a client about an update to their request. Called by the client-requests service, never straight from a route.
+ * One email per update (the idempotency key is the update id). Fails with CONFLICT when Gmail is not connected.
+ */
+export async function sendRequestUpdateMail(
+  db: Db,
+  ctx: ServiceContext,
+  input: { to: string; requestId: string; updateId: string; companyId: string; number: string; title: string; status: string; note: string },
+  options: Options = {}
+) {
+  const content = requestUpdate({ number: input.number, title: input.title, status: input.status, note: input.note });
+  return enqueue(
+    db,
+    ctx,
+    { kind: "REQUEST_UPDATE", to: input.to, ...content, idempotencyKey: `request-update:${input.updateId}`, entityType: "client_request", entityId: input.requestId, companyId: input.companyId },
     options
   );
 }

@@ -48,3 +48,23 @@ export function followUpDigest(input: { date: string; items: DigestItem[] }): { 
     body: [`Follow-ups due today or overdue:`, ``, ...lines, ``, `Open your follow-ups: ${appBaseUrl()}/follow-ups`].join("\n"),
   };
 }
+
+/** Tells a client that the team updated one of their requests (resolved it, or wrote to them). */
+export function requestUpdate(input: { number: string; title: string; status: string; note: string }): { subject: string; body: string } {
+  return {
+    subject: `${input.number}: ${input.status} - ${input.title}`.slice(0, 200),
+    body: [
+      `Hello,`,
+      ``,
+      `There is an update on your request ${input.number} (${input.title}).`,
+      ``,
+      `Status: ${input.status}`,
+      ...(input.note ? [``, input.note] : []),
+      ``,
+      `See it or reply in your portal:`,
+      `${appBaseUrl()}/portal/requests`,
+      ``,
+      `${signOff()}`,
+    ].join("\n"),
+  };
+}
