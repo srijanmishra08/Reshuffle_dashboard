@@ -1,9 +1,12 @@
 import Link from "next/link";
 import { PortalShell } from "@/components/portal/portal-shell";
+import { RequestComposer } from "@/components/portal/request-composer";
+import { RequestList } from "@/components/portal/request-list";
 import { ReviewActions } from "@/components/portal/review-actions";
 import { Card, Empty, Pill, ProgressBar, Stat, day, money, td, th } from "@/components/portal/ui";
 import { getDb } from "@/server/db/client";
 import { requirePortalUser } from "@/server/portal-guard";
+import { listClientRequests } from "@/server/services/client-requests";
 import { getClientHome } from "@/server/services/portal";
 
 export const dynamic = "force-dynamic";
@@ -13,7 +16,8 @@ const projectTone = (status: string) => (status === "COMPLETED" ? "good" : statu
 
 export default async function ClientPortalPage() {
   const user = await requirePortalUser("CLIENT");
-  const result = await getClientHome(getDb(), user);
+  const db = getDb();
+  const [result, requestList] = await Promise.all([getClientHome(db, user), listClientRequests(db, user)]);
 
   if (!result.ok) {
     return (
@@ -28,6 +32,8 @@ export default async function ClientPortalPage() {
   const home = result.data;
   const open = home.projects.filter((p) => p.status === "ACTIVE" || p.status === "PLANNED" || p.status === "ON_HOLD");
   const overdue = home.invoices.filter((i) => i.overdue).length;
+  const requests = requestList.ok ? requestList.data : [];
+  const openRequests = requests.filter((r) => r.open || r.unread).slice(0, 5);
 
   return (
     <PortalShell area="Client portal" userName={user.name} previewing={user.previewing} readOnlyPreview={user.previewReadOnly} title={home.company.name} subtitle="Your projects, invoices and anything waiting for you.">
@@ -37,6 +43,19 @@ export default async function ClientPortalPage() {
         <Stat label="Balance due" value={money(home.owedPaise)} note={overdue ? `${overdue} overdue` : "On invoices issued"} tone={overdue ? "warn" : undefined} />
         <Stat label="Forms to fill" value={String(home.forms.length)} />
       </div>
+
+      <Card title="Tell us what you need" note="A problem, a change or something new. Type it or send a voice note.">
+        <RequestComposer projects={home.projects.map((p) => ({ id: p.id, name: p.name }))} readOnly={user.previewReadOnly} />
+        {requests.length > 0 ? (
+          <div className="mt-5 border-t border-stone-100 pt-3">
+            <div className="flex items-baseline justify-between">
+              <h3 className="text-sm font-semibold text-stone-900">Your requests</h3>
+              <Link href="/portal/requests" className="text-xs text-sky-700 hover:underline">See all {requests.length}</Link>
+            </div>
+            <RequestList requests={openRequests} empty="Nothing open right now." />
+          </div>
+        ) : null}
+      </Card>
 
       {home.review.length > 0 ? (
         <Card title="Waiting for your review" note="Approve it, or ask for changes">

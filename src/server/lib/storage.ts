@@ -15,14 +15,31 @@ function config() {
   return { base, headers: { Authorization: `Bearer ${key}`, apikey: key } };
 }
 
+/** Makes a private bucket. Used once, the first time a file goes to a bucket that does not exist yet. */
+async function createPrivateBucket(base: string, headers: Record<string, string>, bucket: string) {
+  const res = await fetch(`${base}/storage/v1/bucket`, {
+    method: "POST",
+    headers: { ...headers, "content-type": "application/json" },
+    body: JSON.stringify({ id: bucket, name: bucket, public: false }),
+  });
+  // 409: someone else made it a moment ago, which is fine.
+  if (!res.ok && res.status !== 409) throw new Error(`Storage could not create the ${bucket} bucket (${res.status})`);
+}
+
 export const supabaseStorage: Storage = {
   async put(bucket, path, body, contentType) {
     const { base, headers } = config();
-    const res = await fetch(`${base}/storage/v1/object/${bucket}/${path}`, {
-      method: "POST",
-      headers: { ...headers, "content-type": contentType, "x-upsert": "true" },
-      body: new Uint8Array(body),
-    });
+    const upload = () =>
+      fetch(`${base}/storage/v1/object/${bucket}/${path}`, {
+        method: "POST",
+        headers: { ...headers, "content-type": contentType, "x-upsert": "true" },
+        body: new Uint8Array(body),
+      });
+    let res = await upload();
+    if (!res.ok && /bucket not found/i.test(await res.text().catch(() => ""))) {
+      await createPrivateBucket(base, headers, bucket);
+      res = await upload();
+    }
     if (!res.ok) throw new Error(`Storage refused the file (${res.status})`);
   },
   async get(bucket, path) {

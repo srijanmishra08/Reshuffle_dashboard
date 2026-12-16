@@ -29,7 +29,7 @@ export function openAiCompatibleTranscriber(options: { apiKey: string; baseUrl?:
         method: "POST",
         headers: { Authorization: `Bearer ${options.apiKey}` },
         body: form,
-        signal: AbortSignal.timeout(120_000),
+        signal: AbortSignal.timeout(25_000),
       });
       if (!res.ok) throw new TranscribeError(`Transcription failed (${res.status})`);
       const body = (await res.json().catch(() => null)) as { text?: unknown } | null;

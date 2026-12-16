@@ -1,6 +1,6 @@
 # Client requests: text and voice notes from clients, triaged by AI
 
-**Status:** steps 1 to 7 built on 2026-12-16 (scheduled run). Step 8 is the backlog.
+**Status:** steps 1 to 7 built on 2026-12-16 (scheduled run) on branch `claude/modest-gauss-pjh7or`, not yet merged. Step 8 is the backlog. Not yet tried in a browser (sign-in is Google only) or against the live Claude and speech-to-text APIs; the service, routes and adapters are covered by tests with fakes.
 
 ## What it is
 
@@ -39,9 +39,9 @@ client replies ───► reopened (back to the team)
 | Understanding the text | Claude through the official SDK (`@anthropic-ai/sdk`, structured output from a Zod schema), model `claude-opus-5-5` at low effort. Override with `AI_MODEL`. | One call per request; strong at Hindi, Devanagari, romanised Hinglish and code-mixed text. Structured output gives a fixed shape the service can trust. |
 | Speech to text | Any OpenAI-compatible `/audio/transcriptions` endpoint: OpenAI (`gpt-4o-transcribe`, the default) or Groq (`whisper-large-v3`, cheaper) by setting `TRANSCRIBE_BASE_URL` and `TRANSCRIBE_MODEL`. | Claude does not take audio. These accept 25 MB files and Hindi. A prompt hint asks for Hinglish in Latin script as spoken. |
 | No keys set | Still works. Voice notes are saved and playable; text is classified by a keyword reader (English, Devanagari and romanised Hindi words) and marked "read by keywords, please check". | Usable on day one; the keys only make it better. |
-| When AI runs | Right after the request is saved, in the background (`after()` from `next/server`), so the client is not kept waiting. The team can press Run AI again, and the daily cron retries requests stuck in Pending or Failed. | Vercel functions end after the response; `after()` keeps the work going without a worker. |
+| When AI runs | Right after the request is saved, in the background (`after()` from `next/server`), so the client is not kept waiting. The team can press Run AI again, and the daily cron retries up to 5 requests stuck in Pending or Failed. Timeouts are 25 s per call so everything fits in a 60 s function. | Vercel functions end after the response; `after()` keeps the work going without a worker. |
 | Client's words are untrusted | They go to Claude inside a tagged block marked as data; the output is a fixed schema; a person reviews every request before work starts. | Prompt injection can at most mislabel a ticket. |
-| Refusals and errors | If Claude declines (`stop_reason: refusal`) or the call fails, the keyword reader fills in and `ai_error` says why. | The client's note is never lost. |
+| Refusals and errors | If Claude declines (`stop_reason: refusal`) or the call fails, the keyword reader fills in and `ai_error` says why. Server-side model fallbacks (a beta) are not used, because the keyword reader already covers it. | The client's note is never lost. |
 | Where tickets live | New tables `client_requests` and `client_request_updates` (migration `0032`, RLS on), linked to the client company and optionally a project and a project task. | A ticket comes from the client and needs a client-visible thread; a task is made from it when work starts. |
 | Numbering | `REQ-<n>`, one series per organisation. | Easy to say on a call. |
 | Audio storage | Private Supabase bucket `client-requests`, path `<org>/<request id>.<ext>`, up to 10 MB. Played back only through a staff route or the client's own portal route. | Same storage as the invoice PDFs. |
@@ -51,7 +51,7 @@ client replies ───► reopened (back to the team)
 ## Statuses
 
 `NEW` → `ACKNOWLEDGED` → `IN_PROGRESS` → `RESOLVED` → `CLOSED`, plus `WONT_DO`. A client reply to `RESOLVED`
-or `WONT_DO` moves it back to `ACKNOWLEDGED` (logged as reopened). Rules in `src/server/models/client-requests.ts`.
+or `WONT_DO` moves it back to `ACKNOWLEDGED` (logged as reopened). Rules in `src/lib/schemas/client-requests.ts` (`canTransition`).
 
 ## Build steps
 
@@ -84,4 +84,6 @@ TRANSCRIBE_API_KEY=           # speech to text. Without it voice notes are kept 
 # TRANSCRIBE_MODEL=gpt-4o-transcribe                 (Groq: whisper-large-v3)
 ```
 
-Create a private storage bucket named `client-requests` in the Supabase project (Storage > New bucket, not public).
+Voice notes go to a private Supabase storage bucket named `client-requests`. The first upload creates it (private) if it does not exist; you can also create it by hand (Storage > New bucket, not public).
+
+Migration `0032` runs on the next production deploy (`npm run vercel-build`).

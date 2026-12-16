@@ -211,7 +211,7 @@ export async function listNotices(db: Db, ctx: ServiceContext, opts: { includeBi
   const today = todayIst(now);
   const weekAgo = new Date(now.getTime() - 7 * DAY_MS);
 
-  const [overdue, followUps, accepted, lateMilestones, duePayouts, reviewTasks, lateTasks] = await Promise.all([
+  const [overdue, followUps, accepted, lateMilestones, duePayouts, reviewTasks, lateTasks, newRequests] = await Promise.all([
     opts.includeBilling
       ? db
           .select({ id: invoices.id, number: invoices.number, dueDate: invoices.dueDate, companyName: companies.name })
@@ -269,9 +269,24 @@ export async function listNotices(db: Db, ctx: ServiceContext, opts: { includeBi
         )
       )
       .limit(20),
+    db
+      .select({ id: schema.clientRequests.id, number: schema.clientRequests.number, title: schema.clientRequests.title, priority: schema.clientRequests.priority, companyName: companies.name })
+      .from(schema.clientRequests)
+      .innerJoin(companies, eq(companies.id, schema.clientRequests.companyId))
+      .where(and(eq(schema.clientRequests.orgId, ctx.orgId), eq(schema.clientRequests.status, "NEW")))
+      .orderBy(desc(schema.clientRequests.createdAt))
+      .limit(20),
   ]);
 
   const notices: Notice[] = [
+    ...newRequests.map((r) => ({
+      id: `req-${r.id}`,
+      kind: "Client request",
+      title: `REQ-${r.number} · ${r.companyName}`,
+      detail: r.title,
+      href: `/requests?open=${r.id}`,
+      tone: r.priority === "URGENT" || r.priority === "HIGH" ? ("warn" as const) : ("info" as const),
+    })),
     ...overdue.map((i) => ({
       id: `inv-${i.id}`,
       kind: "Invoice overdue",

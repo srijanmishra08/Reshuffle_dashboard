@@ -153,7 +153,7 @@ type ClaudeOptions = { apiKey?: string; model?: string; client?: Anthropic };
 
 export function claudeReader(options: ClaudeOptions = {}): RequestReader {
   const model = options.model ?? DEFAULT_MODEL;
-  const client = options.client ?? new Anthropic({ apiKey: options.apiKey, maxRetries: 2, timeout: 60_000 });
+  const client = options.client ?? new Anthropic({ apiKey: options.apiKey, maxRetries: 1, timeout: 25_000 });
   return {
     name: model,
     async read(input) {

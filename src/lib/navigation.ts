@@ -7,6 +7,7 @@ import {
   CalendarDays,
   ClipboardList,
   Code2,
+  MessageSquareText,
   Contact,
   FileSpreadsheet,
   FileText,
@@ -102,6 +103,7 @@ export const departments: Department[] = [
     icon: Briefcase,
     items: [
       { title: "Projects", href: "/projects", description: "Progress of every project, task boards and milestones.", icon: Briefcase },
+      { title: "Client requests", href: "/requests", description: "Bugs, changes and features clients send by text or voice note, read by AI.", icon: MessageSquareText },
       { title: "App development", href: "/app-dev", description: "Sprints, bugs and deployment lifecycle.", icon: Code2 },
       { title: "Freelancers", href: "/freelancers", description: "Availability, assignments and payouts.", icon: UserSquare2 },
     ],

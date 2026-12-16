@@ -348,6 +348,8 @@ function detailsFrom(reading: Reading): RequestDetails {
   };
 }
 
+export type AnalyseResult = { aiStatus: "DONE" | "FALLBACK" | "FAILED"; model: string | null };
+
 /**
  * Transcribes a voice note (if not done yet) and reads the message with the AI, falling back to the keyword reader when there
  * is no key, the model declines, or the call fails. A reading the team already corrected keeps the team's kind, priority, title
@@ -388,7 +390,7 @@ export async function analyseRequest(db: Db, orgId: string, id: string, deps: Ai
       .update(clientRequests)
       .set({ transcript, aiStatus: "FAILED", aiError: clip(errors.join("; ") || "Nothing to read", 500), aiAt: now, updatedAt: now })
       .where(eq(clientRequests.id, id));
-    return ok({ aiStatus: "FAILED" as const, model: null });
+    return ok<AnalyseResult>({ aiStatus: "FAILED", model: null });
   }
 
   const input = { text, companyName: company?.name ?? "", projectName };
@@ -438,7 +440,7 @@ export async function analyseRequest(db: Db, orgId: string, id: string, deps: Ai
     internal: true,
     body: `${aiStatus === "DONE" ? `Read by ${model}` : "Read by keywords, please check"}: ${kindLabels[reading.kind]}, ${reading.priority.toLowerCase()} priority${keepTeam ? " (team's edits kept)" : ""}.`,
   });
-  return ok({ aiStatus, model });
+  return ok<AnalyseResult>({ aiStatus, model });
 }
 
 /** For the daily cron: requests whose reading is still pending or failed, older than a few minutes, from the last week. */
@@ -454,7 +456,7 @@ export async function retryStaleAnalyses(db: Db, deps: AiDeps = {}, now = new Da
       )
     )
     .orderBy(asc(clientRequests.createdAt))
-    .limit(20);
+    .limit(5); // each can take a model call; keep the cron inside its time limit
   let done = 0;
   for (const r of rows) {
     const result = await analyseRequest(db, r.orgId, r.id, deps);
