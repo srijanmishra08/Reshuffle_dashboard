@@ -3,6 +3,7 @@ import type { Db } from "@/server/db/client";
 import { schema } from "@/server/db/client";
 import { ok } from "@/server/lib/result";
 import type { ServiceContext } from "@/server/services/companies";
+import { requestNotices } from "@/server/services/client-requests";
 import { listDueFollowUps } from "@/server/services/interactions";
 import { todayIst } from "@/server/services/invoices";
 
@@ -211,7 +212,7 @@ export async function listNotices(db: Db, ctx: ServiceContext, opts: { includeBi
   const today = todayIst(now);
   const weekAgo = new Date(now.getTime() - 7 * DAY_MS);
 
-  const [overdue, followUps, accepted, lateMilestones, duePayouts, reviewTasks, lateTasks] = await Promise.all([
+  const [overdue, followUps, accepted, lateMilestones, duePayouts, reviewTasks, lateTasks, clientAsks] = await Promise.all([
     opts.includeBilling
       ? db
           .select({ id: invoices.id, number: invoices.number, dueDate: invoices.dueDate, companyName: companies.name })
@@ -269,9 +270,18 @@ export async function listNotices(db: Db, ctx: ServiceContext, opts: { includeBi
         )
       )
       .limit(20),
+    requestNotices(db, ctx),
   ]);
 
   const notices: Notice[] = [
+    ...clientAsks.map((r) => ({
+      id: `req-${r.id}`,
+      kind: r.priority === "URGENT" ? "Urgent client request" : "New client request",
+      title: `${r.companyName}: ${r.title || "Request"}`,
+      detail: r.status === "NEW" ? "Not seen yet" : "Open",
+      href: `/requests?open=${r.id}`,
+      tone: (r.priority === "URGENT" ? "warn" : "info") as "warn" | "info",
+    })),
     ...overdue.map((i) => ({
       id: `inv-${i.id}`,
       kind: "Invoice overdue",

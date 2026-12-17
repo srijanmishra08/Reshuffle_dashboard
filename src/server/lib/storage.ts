@@ -18,11 +18,22 @@ function config() {
 export const supabaseStorage: Storage = {
   async put(bucket, path, body, contentType) {
     const { base, headers } = config();
-    const res = await fetch(`${base}/storage/v1/object/${bucket}/${path}`, {
-      method: "POST",
-      headers: { ...headers, "content-type": contentType, "x-upsert": "true" },
-      body: new Uint8Array(body),
-    });
+    const upload = () =>
+      fetch(`${base}/storage/v1/object/${bucket}/${path}`, {
+        method: "POST",
+        headers: { ...headers, "content-type": contentType, "x-upsert": "true" },
+        body: new Uint8Array(body),
+      });
+    let res = await upload();
+    // A bucket used for the first time (for example `client-requests`) is created private, then the upload is retried once.
+    if (!res.ok && /bucket not found/i.test(await res.text().catch(() => ""))) {
+      const made = await fetch(`${base}/storage/v1/bucket`, {
+        method: "POST",
+        headers: { ...headers, "content-type": "application/json" },
+        body: JSON.stringify({ id: bucket, name: bucket, public: false }),
+      });
+      if (made.ok || made.status === 409 || made.status === 400) res = await upload();
+    }
     if (!res.ok) throw new Error(`Storage refused the file (${res.status})`);
   },
   async get(bucket, path) {

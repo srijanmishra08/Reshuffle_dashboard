@@ -48,3 +48,22 @@ export function followUpDigest(input: { date: string; items: DigestItem[] }): { 
     body: [`Follow-ups due today or overdue:`, ``, ...lines, ``, `Open your follow-ups: ${appBaseUrl()}/follow-ups`].join("\n"),
   };
 }
+
+/** Tells a client the team has finished (or will not do) something they asked for on the portal. */
+export function requestUpdate(input: { title: string; outcome: "RESOLVED" | "WONT_DO"; note: string }): { subject: string; body: string } {
+  const done = input.outcome === "RESOLVED";
+  return {
+    subject: done ? `Done: ${input.title}` : `Update on your request: ${input.title}`,
+    body: [
+      `Hello,`,
+      ``,
+      done ? `Your request "${input.title}" has been resolved.` : `We have reviewed your request "${input.title}".`,
+      ``,
+      input.note,
+      ``,
+      `See it, confirm it or tell us it still needs work in your portal: ${appBaseUrl()}/portal#requests`,
+      ``,
+      `${signOff()}`,
+    ].join("\n"),
+  };
+}

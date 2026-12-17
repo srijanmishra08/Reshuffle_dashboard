@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { PortalShell } from "@/components/portal/portal-shell";
+import { RequestBox } from "@/components/portal/request-box";
 import { ReviewActions } from "@/components/portal/review-actions";
 import { Card, Empty, Pill, ProgressBar, Stat, day, money, td, th } from "@/components/portal/ui";
 import { getDb } from "@/server/db/client";
@@ -30,13 +31,15 @@ export default async function ClientPortalPage() {
   const overdue = home.invoices.filter((i) => i.overdue).length;
 
   return (
-    <PortalShell area="Client portal" userName={user.name} previewing={user.previewing} readOnlyPreview={user.previewReadOnly} title={home.company.name} subtitle="Your projects, invoices and anything waiting for you.">
+    <PortalShell area="Client portal" userName={user.name} previewing={user.previewing} readOnlyPreview={user.previewReadOnly} title={home.company.name} subtitle="Tell us what you need, and follow your projects, invoices and anything waiting for you.">
       <div className="grid gap-3 sm:grid-cols-4">
         <Stat label="Active projects" value={String(open.length)} />
         <Stat label="Waiting for you" value={String(home.review.length)} note="Work to approve" tone={home.review.length > 0 ? "warn" : undefined} />
         <Stat label="Balance due" value={money(home.owedPaise)} note={overdue ? `${overdue} overdue` : "On invoices issued"} tone={overdue ? "warn" : undefined} />
         <Stat label="Forms to fill" value={String(home.forms.length)} />
       </div>
+
+      <RequestBox projects={home.projects.map((p) => ({ id: p.id, name: p.name }))} readOnly={user.previewReadOnly} />
 
       {home.review.length > 0 ? (
         <Card title="Waiting for your review" note="Approve it, or ask for changes">
