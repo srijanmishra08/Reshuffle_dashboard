@@ -1,9 +1,11 @@
+import { FreelancerRequests } from "@/components/portal/freelancer-requests";
 import { PortalShell } from "@/components/portal/portal-shell";
 import { TaskComments } from "@/components/portal/task-comments";
 import { TaskControls } from "@/components/portal/task-controls";
 import { Card, Empty, Pill, Stat, TaskStatusPill, day, money, td, th } from "@/components/portal/ui";
 import { getDb } from "@/server/db/client";
 import { requirePortalUser } from "@/server/portal-guard";
+import { listFreelancerRequests } from "@/server/services/client-requests";
 import { getFreelancerHome } from "@/server/services/portal";
 
 export const dynamic = "force-dynamic";
@@ -13,7 +15,8 @@ const finished = (status: string) => status === "COMPLETED" || status === "INVOI
 
 export default async function FreelancerPage() {
   const user = await requirePortalUser("FREELANCER");
-  const result = await getFreelancerHome(getDb(), user);
+  const [result, requestResult] = await Promise.all([getFreelancerHome(getDb(), user), listFreelancerRequests(getDb(), user)]);
+  const requests = requestResult.ok ? requestResult.data : [];
 
   if (!result.ok) {
     return (
@@ -37,6 +40,12 @@ export default async function FreelancerPage() {
         <Stat label="Payouts pending" value={money(me.pendingPaise)} />
         <Stat label="Paid to date" value={money(me.paidPaise)} tone="good" />
       </div>
+
+      {requests.length > 0 ? (
+        <Card title="Client requests" note="Assigned to you by the team. Resolving tells the client.">
+          <FreelancerRequests requests={requests} readOnly={user.previewReadOnly} />
+        </Card>
+      ) : null}
 
       <Card title="My tasks" note="Move a task as you work. Finished work is closed by the team.">
         {me.tasks.length === 0 ? (

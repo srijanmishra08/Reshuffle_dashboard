@@ -5,6 +5,7 @@ import { ok } from "@/server/lib/result";
 import type { ServiceContext } from "@/server/services/companies";
 import { listDueFollowUps } from "@/server/services/interactions";
 import { todayIst } from "@/server/services/invoices";
+import { requestNotices } from "@/server/services/client-requests";
 
 const {
   companies,
@@ -204,14 +205,14 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
  * What needs attention today, computed from live records instead of a stored inbox:
- * overdue invoices, follow-ups due, scopes accepted in the last week, late milestones and payouts due.
+ * client requests nobody has picked up, overdue invoices, follow-ups due, scopes accepted in the last week, late milestones and payouts due.
  * Money items are left out for members.
  */
 export async function listNotices(db: Db, ctx: ServiceContext, opts: { includeBilling?: boolean } = {}, now = new Date()) {
   const today = todayIst(now);
   const weekAgo = new Date(now.getTime() - 7 * DAY_MS);
 
-  const [overdue, followUps, accepted, lateMilestones, duePayouts, reviewTasks, lateTasks] = await Promise.all([
+  const [overdue, followUps, accepted, lateMilestones, duePayouts, reviewTasks, lateTasks, clientRequests] = await Promise.all([
     opts.includeBilling
       ? db
           .select({ id: invoices.id, number: invoices.number, dueDate: invoices.dueDate, companyName: companies.name })
@@ -269,9 +270,18 @@ export async function listNotices(db: Db, ctx: ServiceContext, opts: { includeBi
         )
       )
       .limit(20),
+    requestNotices(db, ctx.orgId),
   ]);
 
   const notices: Notice[] = [
+    ...clientRequests.map((r) => ({
+      id: `req-${r.id}`,
+      kind: "Client request",
+      title: `${r.refLabel} · ${r.companyName}`,
+      detail: `${r.title || "New request"} (${r.priority.toLowerCase()}, not assigned)`,
+      href: `/requests/${r.id}`,
+      tone: r.priority === "URGENT" || r.priority === "HIGH" ? ("warn" as const) : ("info" as const),
+    })),
     ...overdue.map((i) => ({
       id: `inv-${i.id}`,
       kind: "Invoice overdue",
