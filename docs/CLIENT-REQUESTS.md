@@ -41,7 +41,7 @@ client (portal) --text/voice--> NEW --AI triage--> TRIAGED --assign--> ASSIGNED
 - **Voice.** The portal records with the browser (`MediaRecorder`) and, where the browser supports it
   (Chrome, Edge, Android), writes a live transcript with the Web Speech API in `hi-IN`, which handles
   Hindi, English and mixed speech. Claude's API does not take audio, so the server does not transcribe.
-  The audio file is always stored (private bucket `client-voice-notes`, max 10 MB) and the team can play
+  The audio file is always stored (private bucket `client-voice-notes`, at most 5 minutes and 4 MB, under the 4.5 MB request limit on Vercel) and the team can play
   it, type or correct the transcript, then re-run triage. A server-side speech-to-text provider can be
   added later without changing the rest.
 - **Who is the dev team.** Any staff member (ADMIN, MANAGER, MEMBER) and any freelancer. A freelancer

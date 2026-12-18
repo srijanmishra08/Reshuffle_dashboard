@@ -56,7 +56,9 @@ export function isOpenRequest(status: string): boolean {
 export const isRequestStatus = (v: unknown): v is RequestStatus => typeof v === "string" && (requestStatusValues as readonly string[]).includes(v);
 
 export const MAX_REQUEST_TEXT = 4000;
-export const MAX_AUDIO_BYTES = 10 * 1024 * 1024;
+/** Vercel refuses request bodies over 4.5 MB; at browser voice quality this is well over five minutes. */
+export const MAX_AUDIO_BYTES = 4 * 1024 * 1024;
+export const MAX_RECORDING_SECONDS = 300;
 export const AUDIO_TYPES = ["audio/webm", "audio/ogg", "audio/mp4", "audio/mpeg", "audio/wav", "audio/x-m4a", "audio/aac"] as const;
 
 const text = (max: number) => z.string().trim().max(max, `Keep it under ${max} characters`);
