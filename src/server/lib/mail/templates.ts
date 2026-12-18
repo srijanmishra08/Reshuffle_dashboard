@@ -48,3 +48,22 @@ export function followUpDigest(input: { date: string; items: DigestItem[] }): { 
     body: [`Follow-ups due today or overdue:`, ``, ...lines, ``, `Open your follow-ups: ${appBaseUrl()}/follow-ups`].join("\n"),
   };
 }
+
+/** An update on a client request (REQ-n): resolved, declined, or a reply from the team. */
+export function requestUpdate(input: { ref: string; title: string; headline: string; body: string }): { subject: string; body: string } {
+  return {
+    subject: `${input.ref}: ${input.headline}`,
+    body: [
+      `Hello,`,
+      ``,
+      `${input.headline} for your request ${input.ref} (${input.title}).`,
+      ``,
+      input.body,
+      ``,
+      `See the details, or tell us if anything is still wrong, in your portal:`,
+      `${appBaseUrl()}/portal/requests`,
+      ``,
+      `${signOff()}`,
+    ].join("\n"),
+  };
+}

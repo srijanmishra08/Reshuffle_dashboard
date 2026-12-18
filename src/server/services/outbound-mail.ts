@@ -313,6 +313,27 @@ export async function sendMail(db: Db, ctx: ServiceContext, raw: unknown, option
   );
 }
 
+/**
+ * An update to the client who sent a request. Queued once per event (the idempotency key is the event id), and only
+ * when Gmail is connected: without it the update still shows in the portal, so this returns null instead of failing.
+ */
+export async function queueRequestUpdate(
+  db: Db,
+  ctx: ServiceContext,
+  input: { to: string; subject: string; body: string; eventId: string; requestId: string; companyId: string },
+  options: Options = {}
+): Promise<MailView | null> {
+  const provider = options.provider === undefined ? await getMailProvider(db, ctx.orgId) : options.provider;
+  if (!provider) return null;
+  const result = await enqueue(
+    db,
+    ctx,
+    { kind: "REQUEST_UPDATE", to: input.to, subject: input.subject, body: input.body, idempotencyKey: `request-event:${input.eventId}`, entityType: "client_request", entityId: input.requestId, companyId: input.companyId },
+    { ...options, provider }
+  );
+  return result.ok ? result.data : null;
+}
+
 /** Admin send: tells someone who was just given access how to sign in. Only emails on the allowlist can be invited. */
 export async function sendInvite(db: Db, ctx: ServiceContext, raw: unknown, options: Options = {}) {
   const parsed = mailInviteSchema.safeParse(raw);

@@ -145,6 +145,8 @@ export async function seedDemo(db: Db, actorId: string, now = new Date()) {
 
 /** Deletes everything seeded above, children first. Real records are never touched: every delete is limited to the demo organisation or demo ids. */
 export async function removeDemo(db: Db, actorId: string) {
+  // Requests sent while previewing the client portal (their timeline goes with them).
+  await db.delete(schema.clientRequests).where(eq(schema.clientRequests.orgId, DEMO_ORG));
   await db.delete(payouts).where(eq(payouts.orgId, DEMO_ORG));
   await db.delete(freelancerAssignments).where(eq(freelancerAssignments.orgId, DEMO_ORG));
   await db.delete(agencyFreelancers).where(eq(agencyFreelancers.orgId, DEMO_ORG));

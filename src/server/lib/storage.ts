@@ -6,6 +6,8 @@ export type Storage = {
   put(bucket: string, path: string, body: Buffer, contentType: string): Promise<void>;
   get(bucket: string, path: string): Promise<Buffer | null>;
   remove(bucket: string, path: string): Promise<void>;
+  /** Create a private bucket if it does not exist yet. */
+  ensureBucket?(bucket: string): Promise<void>;
 };
 
 function config() {
@@ -36,5 +38,15 @@ export const supabaseStorage: Storage = {
     const { base, headers } = config();
     const res = await fetch(`${base}/storage/v1/object/${bucket}/${path}`, { method: "DELETE", headers });
     if (!res.ok && res.status !== 404) throw new Error(`Storage could not delete the file (${res.status})`);
+  },
+  async ensureBucket(bucket) {
+    const { base, headers } = config();
+    const res = await fetch(`${base}/storage/v1/bucket`, {
+      method: "POST",
+      headers: { ...headers, "content-type": "application/json" },
+      body: JSON.stringify({ id: bucket, name: bucket, public: false }),
+    });
+    // 409 or 400 "already exists" is fine.
+    if (!res.ok && res.status !== 409 && res.status !== 400) throw new Error(`Storage could not create the bucket (${res.status})`);
   },
 };

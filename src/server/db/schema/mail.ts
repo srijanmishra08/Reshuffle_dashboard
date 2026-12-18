@@ -2,7 +2,7 @@ import { index, integer, pgTable, text, uniqueIndex } from "drizzle-orm/pg-core"
 import { newId } from "@/lib/ids";
 import { ts } from "./_cols";
 
-export const mailKindValues = ["FOLLOWUP", "OUTREACH", "PORTAL_INVITE", "SCOPE_LINK", "DIGEST"] as const;
+export const mailKindValues = ["FOLLOWUP", "OUTREACH", "PORTAL_INVITE", "SCOPE_LINK", "DIGEST", "REQUEST_UPDATE"] as const;
 export type MailKind = (typeof mailKindValues)[number];
 
 /** SENDING is a short-lived claim so the click and the cron retry never send the same message twice. */
