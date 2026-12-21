@@ -6,6 +6,8 @@ export type Storage = {
   put(bucket: string, path: string, body: Buffer, contentType: string): Promise<void>;
   get(bucket: string, path: string): Promise<Buffer | null>;
   remove(bucket: string, path: string): Promise<void>;
+  /** Creates a private bucket if it does not exist yet. */
+  ensureBucket?(bucket: string): Promise<void>;
 };
 
 function config() {
@@ -31,6 +33,16 @@ export const supabaseStorage: Storage = {
     if (res.status === 404 || res.status === 400) return null;
     if (!res.ok) throw new Error(`Storage could not read the file (${res.status})`);
     return Buffer.from(await res.arrayBuffer());
+  },
+  async ensureBucket(bucket) {
+    const { base, headers } = config();
+    const res = await fetch(`${base}/storage/v1/bucket`, {
+      method: "POST",
+      headers: { ...headers, "content-type": "application/json" },
+      body: JSON.stringify({ id: bucket, name: bucket, public: false }),
+    });
+    // 409 or 400 "already exists" both mean the bucket is there.
+    if (!res.ok && res.status !== 409 && res.status !== 400) throw new Error(`Storage could not create the bucket (${res.status})`);
   },
   async remove(bucket, path) {
     const { base, headers } = config();

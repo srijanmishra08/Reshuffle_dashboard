@@ -1,3 +1,5 @@
+import { ticketKindLabels } from "@/lib/schemas/support";
+import { ticketNotices } from "@/server/services/support";
 import { and, desc, eq, gte, ilike, inArray, isNotNull, isNull, lt, lte, or } from "drizzle-orm";
 import type { Db } from "@/server/db/client";
 import { schema } from "@/server/db/client";
@@ -211,7 +213,7 @@ export async function listNotices(db: Db, ctx: ServiceContext, opts: { includeBi
   const today = todayIst(now);
   const weekAgo = new Date(now.getTime() - 7 * DAY_MS);
 
-  const [overdue, followUps, accepted, lateMilestones, duePayouts, reviewTasks, lateTasks] = await Promise.all([
+  const [overdue, followUps, accepted, lateMilestones, duePayouts, reviewTasks, lateTasks, requests] = await Promise.all([
     opts.includeBilling
       ? db
           .select({ id: invoices.id, number: invoices.number, dueDate: invoices.dueDate, companyName: companies.name })
@@ -269,9 +271,18 @@ export async function listNotices(db: Db, ctx: ServiceContext, opts: { includeBi
         )
       )
       .limit(20),
+    ticketNotices(db, ctx),
   ]);
 
   const notices: Notice[] = [
+    ...requests.map((r) => ({
+      id: `req-${r.id}`,
+      kind: r.priority === "URGENT" ? "Urgent client request" : "Client request",
+      title: `#${r.number} ${r.companyName}: ${r.title}`,
+      detail: ticketKindLabels[r.kind as keyof typeof ticketKindLabels] ?? r.kind,
+      href: `/support?open=${r.id}`,
+      tone: r.priority === "URGENT" || r.priority === "HIGH" ? ("warn" as const) : ("info" as const),
+    })),
     ...overdue.map((i) => ({
       id: `inv-${i.id}`,
       kind: "Invoice overdue",

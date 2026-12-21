@@ -38,6 +38,14 @@ export default async function ClientPortalPage() {
         <Stat label="Forms to fill" value={String(home.forms.length)} />
       </div>
 
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-stone-200 bg-white px-4 py-3 shadow-sm">
+        <div>
+          <p className="text-sm font-semibold text-stone-900">Need something fixed or changed?</p>
+          <p className="text-xs text-stone-600">Type it or send a voice note, in English, Hindi or Hinglish. You will see every update here.</p>
+        </div>
+        <Link href="/portal/support" className="rounded-lg bg-stone-900 px-3 py-2 text-sm font-medium text-white">Report or request</Link>
+      </div>
+
       {home.review.length > 0 ? (
         <Card title="Waiting for your review" note="Approve it, or ask for changes">
           <ul className="divide-y divide-stone-100">

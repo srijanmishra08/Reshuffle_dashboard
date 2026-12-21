@@ -15,6 +15,7 @@
     "db:studio": "drizzle-kit studio"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.23.0",
     "@fontsource/noto-sans": "^5.3.0",
     "@paralleldrive/cuid2": "^3.3.0",
     "@react-pdf/renderer": "^4.9.0",

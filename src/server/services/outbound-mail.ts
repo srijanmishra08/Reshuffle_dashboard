@@ -313,6 +313,24 @@ export async function sendMail(db: Db, ctx: ServiceContext, raw: unknown, option
   );
 }
 
+/**
+ * A notice about a client request: to the client when it is resolved, or to a team member when it is assigned to them.
+ * Callers treat a failure as "not emailed"; the request itself is already saved.
+ */
+export async function sendTicketMail(
+  db: Db,
+  ctx: ServiceContext,
+  input: { to: string; subject: string; body: string; ticketId: string; companyId: string; idempotencyKey: string },
+  options: Options = {}
+) {
+  return enqueue(
+    db,
+    ctx,
+    { kind: "TICKET_UPDATE", to: input.to, subject: input.subject, body: input.body, idempotencyKey: input.idempotencyKey, entityType: "ticket", entityId: input.ticketId, companyId: input.companyId },
+    options
+  );
+}
+
 /** Admin send: tells someone who was just given access how to sign in. Only emails on the allowlist can be invited. */
 export async function sendInvite(db: Db, ctx: ServiceContext, raw: unknown, options: Options = {}) {
   const parsed = mailInviteSchema.safeParse(raw);

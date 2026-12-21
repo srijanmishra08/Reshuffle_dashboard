@@ -35,6 +35,14 @@ The Follow-ups page opens `wa.me` with the contact's number and a message alread
 
 Private files go to Supabase Storage through `src/server/lib/storage.ts` (`SUPABASE_URL`, `SUPABASE_SECRET_KEY`). Nothing is public; files are served only through authenticated routes.
 
+## Built: AI triage of client requests (Claude API)
+
+Clients send requests from the Support page of their portal (`/portal/support`): a text bar and a voice bar. `src/server/lib/ai/ticket-triage.ts` sends the text, or the voice note's transcript, to the Claude API through the Anthropic SDK (`@anthropic-ai/sdk`, structured output, model `claude-opus-5-5` at low effort, 25 s timeout) and gets back the language (English, Hindi, Hinglish), the kind (bug, change, new feature, maintenance, question), a priority and an English title and summary for the developer. The client's own words are always kept beside it.
+
+- Set `ANTHROPIC_API_KEY` on Vercel (Production). `TICKET_AI_MODEL` overrides the model. No key, a timeout, an error or a refusal all fall back to keyword rules (marked "sorted by keyword rules" on `/support`); nothing is lost and "Analyse again" re-runs it.
+- Voice notes are recorded in the browser (`MediaRecorder`, webm or mp4, up to 5 minutes and 10 MB) and stored privately in the Supabase Storage bucket `client-voice-notes` (created on first upload). The transcript comes from the browser's own speech recognition (`hi-IN` for Hindi and Hinglish, `en-IN` for English; Chrome, Edge and Safari), and the client can correct it before sending. Firefox has no speech recognition: the voice note is still saved, marked "no transcript yet", and the team types the transcript and presses "Save transcript and analyse". The Claude API does not take audio, so there is no server-side transcription; adding one (for example a Hindi-capable speech-to-text API) is a candidate below.
+- Each analysis sends the client's message text, the client's company name and the project name to Anthropic. No contact details, money or files are sent.
+
 ## Not built (candidates, in priority order)
 
 1. Overdue-invoice reminders by email (the mail outbox exists; nothing queues them yet).
@@ -43,6 +51,7 @@ Private files go to Supabase Storage through `src/server/lib/storage.ts` (`SUPAB
 4. Accounting sync (Tally or Zoho Books).
 5. Calendar sync for meetings, events and follow-ups.
 6. Dev lifecycle integrations (issue tracker, deployment events).
+7. Server-side speech-to-text for voice notes the browser could not transcribe (Firefox), so they are analysed without a person typing the transcript.
 
 ## Rules for any new integration
 

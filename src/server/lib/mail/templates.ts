@@ -48,3 +48,43 @@ export function followUpDigest(input: { date: string; items: DigestItem[] }): { 
     body: [`Follow-ups due today or overdue:`, ``, ...lines, ``, `Open your follow-ups: ${appBaseUrl()}/follow-ups`].join("\n"),
   };
 }
+
+/** To the client who sent a request, when the team resolves it. */
+export function ticketResolved(input: { number: number; title: string; resolution: string }): { subject: string; body: string } {
+  return {
+    subject: `Resolved: request #${input.number} - ${input.title}`,
+    body: [
+      `Hello,`,
+      ``,
+      `Your request #${input.number} (${input.title}) has been resolved.`,
+      ``,
+      `What was done:`,
+      input.resolution,
+      ``,
+      `See it, or tell us if something is still not right, in your portal:`,
+      `${appBaseUrl()}/portal/support`,
+      ``,
+      `${signOff()}`,
+    ].join("\n"),
+  };
+}
+
+/** To the team member a client request was assigned to. */
+export function ticketAssigned(input: { number: number; title: string; clientName: string; kind: string; priority: string; summary: string; ticketId: string }): {
+  subject: string;
+  body: string;
+} {
+  return {
+    subject: `[${input.priority}] Client request #${input.number} assigned to you: ${input.title}`,
+    body: [
+      `${input.clientName} sent a ${input.kind.toLowerCase().replace("_", " ")} request and it is now yours.`,
+      ``,
+      input.summary,
+      ``,
+      `Open it here:`,
+      `${appBaseUrl()}/support?open=${input.ticketId}`,
+      ``,
+      `${signOff()}`,
+    ].join("\n"),
+  };
+}
