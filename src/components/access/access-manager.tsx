@@ -5,6 +5,7 @@ import { PreviewPanel } from "@/components/access/preview-panel";
 import { api, jsonBody } from "@/lib/api";
 import type { Company } from "@/lib/crm-types";
 import { roleLabels } from "@/lib/schemas/access";
+import { departmentKeys, departmentLabels } from "@/lib/hq-types";
 import { roleValues } from "@/server/roles";
 
 type AccessRow = { email: string; role: keyof typeof roleLabels; linkedTo: string | null; hasSignedIn: boolean };
@@ -20,6 +21,7 @@ const roleHelp: Record<string, string> = {
   ADMIN: "Everything, including this page.",
   MANAGER: "Everything except settings and access.",
   MEMBER: "Team dashboard without money documents.",
+  DEPARTMENT: "Company HQ only: company-shared references and your assigned department. No broad staff or billing APIs.",
   SALES: "Locked-down sales login: record a sale, stage board, module library and follow-ups, on their own leads only.",
   CLIENT: "Client portal: their projects, invoices, proposals and forms.",
   AGENCY: "Partner portal: their freelancers' tasks and payouts.",
@@ -34,7 +36,7 @@ export function AccessManager() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
-  const [form, setForm] = useState({ email: "", role: "CLIENT", companyId: "", freelancerId: "", agencyId: "" });
+  const [form, setForm] = useState({ email: "", role: "CLIENT", companyId: "", freelancerId: "", agencyId: "", department: "" });
   const [agencyForm, setAgencyForm] = useState({ name: "", contactName: "", contactEmail: "" });
   const [pick, setPick] = useState<Record<string, string>>({});
 
@@ -106,7 +108,7 @@ export function AccessManager() {
           </label>
           <label className={label}>
             Role
-            <select className={input} value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })}>
+            <select className={input} value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value, department: "", companyId: "", freelancerId: "", agencyId: "" })}>
               {roleValues.map((r) => (
                 <option key={r} value={r}>
                   {roleLabels[r]}
@@ -114,6 +116,15 @@ export function AccessManager() {
               ))}
             </select>
           </label>
+          {form.role === "DEPARTMENT" ? (
+            <label className={label}>
+              Department
+              <select required className={input} value={form.department} onChange={(e) => setForm({ ...form, department: e.target.value })}>
+                <option value="">Choose…</option>
+                {departmentKeys.map((key) => <option key={key} value={key}>{departmentLabels[key]}</option>)}
+              </select>
+            </label>
+          ) : null}
           {needs === "company" ? (
             <label className={label}>
               Client

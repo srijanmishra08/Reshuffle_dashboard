@@ -1,6 +1,7 @@
 import { eq } from "drizzle-orm";
 import type { Db } from "@/server/db/client";
 import { schema } from "@/server/db/client";
+import { isDepartmentKey, type DepartmentKey } from "@/lib/hq-types";
 import { isRole, type Role } from "@/server/roles";
 
 /** The one record an outside person's sign-in is linked to. All null for staff. */
@@ -13,6 +14,7 @@ export type AuthedUser = {
   role: Role;
   orgId: string;
   links: AccessLinks;
+  department?: DepartmentKey;
   /** True when an admin is previewing an outside portal with demo data. */
   previewing?: boolean;
   /** True when the preview shows a real account. Every change is refused. */
@@ -38,7 +40,7 @@ export function bootstrapAdminEmails(): string[] {
 }
 
 /** Decide whether an email may sign in, with which role and which linked record. Returns null if not allowed. */
-export async function resolveAccessForEmail(db: Db, email: string): Promise<{ role: Role; links: AccessLinks; active: boolean } | null> {
+export async function resolveAccessForEmail(db: Db, email: string): Promise<{ role: Role; links: AccessLinks; active: boolean; department?: DepartmentKey; departmentOrgId?: string } | null> {
   const normalized = email.trim().toLowerCase();
 
   if (bootstrapAdminEmails().includes(normalized)) {
@@ -48,6 +50,8 @@ export async function resolveAccessForEmail(db: Db, email: string): Promise<{ ro
   const rows = await db
     .select({
       role: schema.allowedEmails.role,
+      department: schema.allowedEmails.department,
+      orgId: schema.allowedEmails.orgId,
       companyId: schema.allowedEmails.companyId,
       freelancerId: schema.allowedEmails.freelancerId,
       agencyId: schema.allowedEmails.agencyId,
@@ -60,8 +64,10 @@ export async function resolveAccessForEmail(db: Db, email: string): Promise<{ ro
 
   const row = rows[0];
   if (!row || !isRole(row.role)) return null;
+  if (row.role === "DEPARTMENT" && !isDepartmentKey(row.department)) return null;
   return {
     role: row.role,
+    ...(row.role === "DEPARTMENT" && isDepartmentKey(row.department) ? { department: row.department, departmentOrgId: row.orgId } : {}),
     links: { companyId: row.companyId, freelancerId: row.freelancerId, agencyId: row.agencyId },
     // Read from the database here, not from the cached session, so a deactivated account stops at once.
     active: row.active !== false,
@@ -105,7 +111,8 @@ export async function resolveSessionUser(db: Db, raw: RawSessionUser): Promise<A
     email: raw.email,
     name: raw.name,
     role,
-    orgId: raw.orgId ?? "default",
+    orgId: access.departmentOrgId ?? raw.orgId ?? "default",
+    ...(access.department ? { department: access.department } : {}),
     links,
   };
 }

@@ -26,6 +26,7 @@ export async function listAccess(db: Db, ctx: ServiceContext) {
     .select({
       email: allowedEmails.email,
       role: allowedEmails.role,
+      department: allowedEmails.department,
       createdAt: allowedEmails.createdAt,
       companyName: companies.name,
       freelancerName: legacyFreelancers.freelancer,
@@ -43,7 +44,7 @@ export async function listAccess(db: Db, ctx: ServiceContext) {
     rows.map((r) => ({
       email: r.email,
       role: r.role,
-      linkedTo: r.companyName ?? r.freelancerName ?? r.agencyName ?? null,
+      linkedTo: r.department ?? r.companyName ?? r.freelancerName ?? r.agencyName ?? null,
       hasSignedIn: r.signedInAs !== null,
       createdAt: r.createdAt,
     }))
@@ -61,7 +62,15 @@ export async function grantAccess(db: Db, ctx: ServiceContext, actorEmail: strin
   if (input.email === actorEmail.trim().toLowerCase()) return fail("CONFLICT", "You cannot change your own access");
   if (bootstrapAdminEmails().includes(input.email)) return fail("CONFLICT", "This email is an admin set in the server settings");
 
+  // The email key is global. A grant must never move an existing member of a different organization.
+  const existing = await db.select({ orgId: allowedEmails.orgId }).from(allowedEmails)
+    .where(eq(allowedEmails.email, input.email)).limit(1);
+  if (existing[0] && existing[0].orgId !== ctx.orgId) return fail("CONFLICT", "This email belongs to a different organisation");
+
   const role = input.role as Role;
+  const department = input.department || null;
+  if (role === "DEPARTMENT" && !department) return fail("VALIDATION", "Choose one department");
+  if (role !== "DEPARTMENT" && department) return fail("VALIDATION", "Department scope requires the Department workspace role");
   const linkKey = (LINK_FOR_ROLE as Record<string, "companyId" | "freelancerId" | "agencyId">)[role];
   const links = { companyId: null as string | null, freelancerId: null as string | null, agencyId: null as string | null };
   if (linkKey) {
@@ -79,11 +88,13 @@ export async function grantAccess(db: Db, ctx: ServiceContext, actorEmail: strin
     return fail("VALIDATION", "Team roles are not linked to a client, freelancer or agency");
   }
 
-  await db
+  const saved = await db
     .insert(allowedEmails)
-    .values({ email: input.email, orgId: ctx.orgId, role, ...links, createdBy: ctx.userId })
-    .onConflictDoUpdate({ target: allowedEmails.email, set: { orgId: ctx.orgId, role, ...links, createdBy: ctx.userId } });
-  await audit(db, ctx, "granted", input.email, { role });
+    .values({ email: input.email, orgId: ctx.orgId, role, department, ...links, createdBy: ctx.userId })
+    .onConflictDoUpdate({ target: allowedEmails.email, set: { orgId: ctx.orgId, role, department, ...links, createdBy: ctx.userId }, setWhere: eq(allowedEmails.orgId, ctx.orgId) })
+    .returning({ email: allowedEmails.email });
+  if (!saved.length) return fail("CONFLICT", "This email belongs to a different organisation");
+  await audit(db, ctx, "granted", input.email, { role, department });
   return ok({ email: input.email, role });
 }
 

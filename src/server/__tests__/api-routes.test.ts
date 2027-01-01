@@ -80,6 +80,8 @@ const PUBLIC = [
 const ADMIN_ONLY_FILES = [
   "/src/app/api/settings/route.ts",
   "/src/app/api/access/route.ts",
+  "/src/app/api/hq/import/route.ts",
+  "/src/app/api/hq/[id]/visibility/route.ts",
   "/src/app/api/agencies/route.ts",
   "/src/app/api/agencies/[id]/route.ts",
   "/src/app/api/agencies/[id]/members/route.ts",
@@ -201,6 +203,19 @@ describe("route guards", () => {
     expect(seen.size).toBe(Object.values(SALES_ROUTES).flat().length);
   });
 
+  it("refuses department-scoped logins on all legacy operations APIs", async () => {
+    for (const file of guardedRoutes) {
+      if (file === "/src/app/api/hq/route.ts") continue;
+      const mod = await loaders[file]();
+      for (const method of METHODS) {
+        const handler = mod[method] as Handler | undefined;
+        if (!handler) continue;
+        signIn("DEPARTMENT");
+        expect((await call(handler, method, file, {})).status, `DEPARTMENT on ${method} ${file}`).toBe(403);
+      }
+    }
+  });
+
   it("discovers the portal routes", () => {
     expect(portalRoutes.length).toBeGreaterThanOrEqual(5);
     for (const file of portalRoutes) expect(PORTAL_ROLE[file.slice(PORTAL_PREFIX.length).split("/")[0]], file).toBeDefined();
@@ -218,7 +233,7 @@ describe("route guards", () => {
           state.session = null;
           expect((await call(handler, method, file, {})).status).toBe(401);
 
-          for (const role of ["ADMIN", "MANAGER", "MEMBER", "SALES", "CLIENT", "AGENCY", "FREELANCER"].filter((r) => r !== owner)) {
+          for (const role of ["ADMIN", "MANAGER", "MEMBER", "SALES", "DEPARTMENT", "CLIENT", "AGENCY", "FREELANCER"].filter((r) => r !== owner)) {
             signIn(role);
             expect((await call(handler, method, file, {})).status, `${role} on ${method}`).toBe(403);
           }
