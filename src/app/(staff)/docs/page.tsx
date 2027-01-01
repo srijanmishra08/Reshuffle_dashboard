@@ -1,3 +1,4 @@
+import { DepartmentHistory } from "@/components/department-history";
 import Link from "next/link";
 import { DashboardShell } from "@/components/dashboard-shell";
 import { DocsWorkspace } from "@/components/docs/docs-workspace";
@@ -17,6 +18,7 @@ export default async function DocsPage({ searchParams }: { searchParams: SearchP
       title="Documentation"
       subtitle="SOPs, playbooks, decision logs and notes. Link a doc to a client or a lead and it shows on their page."
     >
+      <DepartmentHistory dept="admin" compact />
       <Link className="mb-4 inline-block text-sm font-semibold text-teal-800 underline" href="/company?source=Drive">Browse company sources →</Link>
       <DocsWorkspace
         openId={first(params.open)}

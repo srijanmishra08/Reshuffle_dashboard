@@ -1,5 +1,7 @@
 "use client";
 
+import { historyFrom, relevant } from "@/lib/client-history";
+import { ClientHistory } from "@/components/client-history";
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { BookOpen, Briefcase, Code2, ArrowDown, ArrowUpRight, Search, ShieldCheck } from "lucide-react";
@@ -128,13 +130,13 @@ function AccessEditor({ record }: { record: RecordRow }) {
   </details>;
 }
 
-export function HqWorkspace({ initialRecords, canImport }: { initialRecords: RecordRow[]; canImport: boolean }) {
+export function HqWorkspace({ initialRecords, canImport, scope }: { initialRecords: RecordRow[]; canImport: boolean; scope?: DepartmentKey }) {
   const [tab, setTab] = useState<(typeof tabs)[number]>("ALL");
   const [query, setQuery] = useState("");
-  const [dept, setDept] = useState("");
+  const [dept, setDept] = useState<string>(scope ?? "");
   const [evidence, setEvidence] = useState("");
   const filtered = useMemo(() => initialRecords.filter((r) =>
-    (tab === "ALL" || r.kind === tab) && (!dept || r.department === dept) &&
+    (tab === "ALL" || r.kind === tab) && (!dept || relevant(r,dept)) &&
     (!evidence || r.evidence === evidence) &&
     [r.title, r.summary, r.source, r.externalId].some((str) => str.toLowerCase().includes(query.toLowerCase())),
   ), [initialRecords, tab, query, dept, evidence]);
@@ -148,6 +150,7 @@ export function HqWorkspace({ initialRecords, canImport }: { initialRecords: Rec
         </button>;
       })}
     </div>
+    {scope && <ClientHistory items={historyFrom(initialRecords,scope)} dept={scope} scoped />}
     <Workflow />
     {canImport && <ImportPanel />}
     <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
@@ -156,7 +159,7 @@ export function HqWorkspace({ initialRecords, canImport }: { initialRecords: Rec
       </div>
       <div className="mt-4 flex flex-wrap gap-2">
         <label className="flex flex-1 items-center gap-2 rounded-lg border border-slate-300 px-3"><Search className="h-4 w-4 text-slate-400" /><input aria-label="Search registry" placeholder="Search sources, titles, summaries…" className="w-full py-2 text-sm outline-none" value={query} onChange={(e) => setQuery(e.target.value)} /></label>
-        <select aria-label="Department" value={dept} onChange={(e) => setDept(e.target.value)} className={filterClass}><option value="">All departments</option>{departmentKeys.map((key) => <option key={key} value={key}>{departmentLabels[key]}</option>)}</select>
+        <select aria-label="Department" value={dept} onChange={(e) => setDept(e.target.value)} className={filterClass}><option value="">All accessible records</option>{departmentKeys.filter(k=>!scope || k===scope).map((key) => <option key={key} value={key}>{departmentLabels[key]}</option>)}</select>
         <select aria-label="Evidence status" value={evidence} onChange={(e) => setEvidence(e.target.value)} className={filterClass}><option value="">All evidence</option>{["VERIFIED", "REPORTED", "PROPOSAL", "PENDING_ACCESS", "UNKNOWN"].map((s) => <option value={s} key={s}>{s.replaceAll("_", " ")}</option>)}</select>
       </div>
       <p className="mt-3 text-xs text-slate-500">{filtered.length} matching records, based on your access. Public portfolio claims do not independently establish completion.</p>
