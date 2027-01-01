@@ -1,0 +1,133 @@
+[
+  {
+    "title": "August Projects",
+    "detail": "Identity, print and outdoor campaigns for three townships, plus a walkthrough and interactive plot sales tool.",
+    "source": "Portfolio",
+    "department": "Shared",
+    "url": "https://www.reshxffle.com/work/august.html",
+    "site": "https://august-township.vercel.app",
+    "caseStudy": true
+  },
+  {
+    "title": "Simba",
+    "detail": "Launch event production, on-site coverage and short-form video.",
+    "source": "Portfolio",
+    "department": "Shared",
+    "url": "https://www.reshxffle.com/work/simba.html",
+    "caseStudy": true
+  },
+  {
+    "title": "Khanak",
+    "detail": "Premium gifting identity, packaging, stationery and brand guidelines.",
+    "source": "Portfolio",
+    "department": "Shared",
+    "url": "https://www.reshxffle.com/work/khanak.html",
+    "caseStudy": true
+  },
+  {
+    "title": "Spherecho · Dial 1975",
+    "detail": "Film launch strategy, promotional cuts and a streaming release campaign.",
+    "source": "Portfolio",
+    "department": "Shared",
+    "url": "https://www.reshxffle.com/work/dial.html",
+    "caseStudy": true
+  },
+  {
+    "title": "NextWave",
+    "detail": "Weekly streetwear content covering new collections, styling and retail.",
+    "source": "Portfolio",
+    "department": "Shared",
+    "url": "https://www.reshxffle.com/work/nextwave.html",
+    "caseStudy": true
+  },
+  {
+    "title": "Voice of Artist",
+    "detail": "Music releases, social operations, website and OTT planning.",
+    "source": "Portfolio",
+    "department": "Shared",
+    "url": "https://www.reshxffle.com/work/voa.html",
+    "site": "https://www.voiceofartist.com",
+    "caseStudy": true
+  },
+  {
+    "title": "Payal Fertilizers · FertiFlow",
+    "detail": "Inventory, distribution and sales tracking for fertiliser dealers.",
+    "source": "Portfolio",
+    "department": "Shared",
+    "url": "https://www.reshxffle.com/work/payal.html",
+    "site": "https://retail-management-system-6o3k.onrender.com",
+    "caseStudy": true
+  },
+  {
+    "title": "DairyTech · DairyFlow",
+    "detail": "Milk collection, delivery tracking and farm analytics.",
+    "source": "Portfolio",
+    "department": "Shared",
+    "url": "https://www.reshxffle.com/work/dairytech.html",
+    "site": "https://dairyflow.rajdarshanfarms.com",
+    "caseStudy": true
+  },
+  {
+    "title": "Spherecho Productions",
+    "detail": "Production house identity and website.",
+    "source": "Portfolio",
+    "department": "Shared",
+    "url": "https://www.reshxffle.com/",
+    "site": "https://www.spherechoproductions.com",
+    "caseStudy": false
+  },
+  {
+    "title": "FOMO · Sahaj Agro",
+    "detail": "Agency delivery partnership covering the Sahaj Agro website.",
+    "source": "Portfolio",
+    "department": "Shared",
+    "url": "https://www.reshxffle.com/",
+    "site": "https://sahaj-agro-web.vercel.app",
+    "caseStudy": false
+  },
+  {
+    "title": "FOMO · Ensol",
+    "detail": "Agency delivery partnership covering the Ensol website.",
+    "source": "Portfolio",
+    "department": "Shared",
+    "url": "https://www.reshxffle.com/",
+    "site": "https://ensol-mocha.vercel.app",
+    "caseStudy": false
+  },
+  {
+    "title": "Testing Melodies",
+    "detail": "Music reviews, artist outreach and website automation.",
+    "source": "Portfolio",
+    "department": "Shared",
+    "url": "https://www.reshxffle.com/",
+    "site": "https://www.testingmelodies.com",
+    "caseStudy": false
+  },
+  {
+    "title": "Laxmi Sales",
+    "detail": "Distributor website and online product catalogue.",
+    "source": "Portfolio",
+    "department": "Shared",
+    "url": "https://www.reshxffle.com/",
+    "site": "https://laxmisales-seven.vercel.app",
+    "caseStudy": false
+  },
+  {
+    "title": "Stock FMCG",
+    "detail": "Stock control and sales reporting for distributors.",
+    "source": "Portfolio",
+    "department": "Shared",
+    "url": "https://www.reshxffle.com/",
+    "site": "https://fmcg-beige.vercel.app",
+    "caseStudy": false
+  },
+  {
+    "title": "Lumos",
+    "detail": "Misinformation analysis and claim scoring for business users.",
+    "source": "Portfolio",
+    "department": "Shared",
+    "url": "https://www.reshxffle.com/",
+    "site": "https://lumos-leln.onrender.com",
+    "caseStudy": false
+  }
+]
