@@ -15,10 +15,10 @@ import { newId } from "@/lib/ids";
 import { fail, ok, type Result } from "@/server/lib/result";
 import { computeTax } from "@/server/services/gst";
 import { logActivity } from "@/server/services/activity";
-import { nextNumber } from "@/server/services/numbering";
+import { financialYear, nextNumber } from "@/server/services/numbering";
 import type { ServiceContext } from "@/server/services/companies";
 
-const { invoices, invoiceItems, payments, creditNotes, companies, orgSettings, ledgerEntries, attachments } = schema;
+const { invoices, invoiceItems, payments, creditNotes, companies, orgSettings, ledgerEntries, attachments, uploadedDocuments, projectMilestones } = schema;
 
 const DEFAULT_DUE_DAYS = 15;
 const OPEN_STATUSES = ["ISSUED", "PARTIALLY_PAID"] as const;
@@ -263,6 +263,35 @@ export async function deleteDraftInvoice(db: Db, ctx: ServiceContext, id: string
   return ok({ id });
 }
 
+/**
+ * Admin clean-up of an invoice that should not exist (a test, usually): removes it and its lines whatever its status.
+ * Refused when money or a credit note is attached, because those are records that must stay. The number is not reused, and the
+ * saved PDF stays in the invoice software's library with its "Record as invoice" button back.
+ */
+export async function deleteInvoicePermanently(db: Db, ctx: ServiceContext, id: string) {
+  const existing = await findInvoice(db, ctx.orgId, id);
+  if (!existing) return fail("NOT_FOUND", "Invoice not found");
+  if (existing.paidPaise > 0) return fail("CONFLICT", "Payments exist on this invoice. Reverse them before deleting it.");
+
+  const paid = await db.select({ id: payments.id }).from(payments).where(eq(payments.invoiceId, id)).limit(1);
+  if (paid.length > 0) return fail("CONFLICT", "Payments exist on this invoice. Reverse them before deleting it.");
+  const credited = await db.select({ id: creditNotes.id }).from(creditNotes).where(eq(creditNotes.invoiceId, id)).limit(1);
+  if (credited.length > 0) return fail("CONFLICT", "A credit note was raised on this invoice, so it has to stay on record.");
+
+  await db.transaction(async (tx: Tx) => {
+    await tx.delete(attachments).where(and(eq(attachments.entityType, "INVOICE"), eq(attachments.entityId, id)));
+    await tx.update(projectMilestones).set({ invoiceId: null }).where(eq(projectMilestones.invoiceId, id));
+    await tx.update(uploadedDocuments).set({ recordNote: null }).where(eq(uploadedDocuments.invoiceId, id));
+    await tx.delete(invoices).where(and(eq(invoices.id, id), eq(invoices.orgId, ctx.orgId)));
+  });
+
+  await logActivity(
+    { actorId: ctx.userId, action: "invoice.deleted_permanently", module: "billing", entityType: "invoice", entityId: id, metadata: { number: existing.number, status: existing.status } },
+    db
+  );
+  return ok({ id });
+}
+
 export async function getInvoice(db: Db, ctx: ServiceContext, id: string) {
   const invoice = await findInvoice(db, ctx.orgId, id);
   if (!invoice) return fail("NOT_FOUND", "Invoice not found");
@@ -357,7 +386,11 @@ export async function receivables(db: Db, orgId: string) {
   };
 }
 
-export async function issueInvoice(db: Db, ctx: ServiceContext, id: string, raw: unknown) {
+/**
+ * Issues a draft. The number comes from the organisation's own series, unless `opts.externalNumber` is given: that is for
+ * an invoice that was already issued elsewhere (the invoice software), which keeps the number it already carries.
+ */
+export async function issueInvoice(db: Db, ctx: ServiceContext, id: string, raw: unknown, opts: { externalNumber?: string } = {}) {
   const parsed = issueInvoiceSchema.safeParse(raw);
   if (!parsed.success) return fail("VALIDATION", "Invalid request", parsed.error.flatten());
   const { idempotencyKey, issueDate: issueDateInput } = parsed.data;
@@ -395,12 +428,10 @@ export async function issueInvoice(db: Db, ctx: ServiceContext, id: string, raw:
       .returning({ id: invoices.id });
     if (claimed.length === 0) return false;
 
-    const allocated = await nextNumber(tx, {
-      orgId: ctx.orgId,
-      docType: "INVOICE",
-      date: new Date(`${issueDate}T12:00:00+05:30`),
-      fyStartMonth: org.fyStartMonth,
-    });
+    const issuedOn = new Date(`${issueDate}T12:00:00+05:30`);
+    const allocated = opts.externalNumber
+      ? { number: opts.externalNumber, fy: financialYear(issuedOn, org.fyStartMonth) }
+      : await nextNumber(tx, { orgId: ctx.orgId, docType: "INVOICE", date: issuedOn, fyStartMonth: org.fyStartMonth });
 
     const snapshot = {
       type: "INVOICE",

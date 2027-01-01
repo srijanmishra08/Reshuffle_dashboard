@@ -14,3 +14,7 @@ export * from "./docs";
 export * from "./goals";
 export * from "./marketing";
 export * from "./events";
+export * from "./team";
+export * from "./questionnaires";
+export * from "./ingest";
+export * from "./mail";

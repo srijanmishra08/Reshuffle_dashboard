@@ -20,7 +20,7 @@ const blankLine = (): Line => ({ description: "", sacCode: "", quantity: "1", ra
 const input = "w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm";
 const today = () => new Date().toISOString().slice(0, 10);
 
-export function InvoiceEditor({ invoiceId }: { invoiceId?: string }) {
+export function InvoiceEditor({ invoiceId, canDelete = false }: { invoiceId?: string; canDelete?: boolean }) {
   const router = useRouter();
   const [invoice, setInvoice] = useState<InvoiceDetail | null>(null);
   const [companies, setCompanies] = useState<Company[]>([]);
@@ -128,6 +128,13 @@ export function InvoiceEditor({ invoiceId }: { invoiceId?: string }) {
       router.push("/invoices");
     });
 
+  const removeForGood = () =>
+    run(async () => {
+      if (!window.confirm("Delete this invoice for good? Its number is not reused and the saved PDF stays in PDFs from invoice software. This cannot be undone.")) return;
+      await api(`/api/invoices/${invoiceId}/permanent`, { method: "DELETE" });
+      router.push("/invoices");
+    });
+
   const pay = () =>
     run(async () => {
       const amountPaise = rupeesToPaise(payAmount);
@@ -164,6 +171,19 @@ export function InvoiceEditor({ invoiceId }: { invoiceId?: string }) {
           </div>
         ) : null}
       </div>
+
+      {invoice ? (
+        <p className="flex flex-wrap gap-4 text-sm text-slate-600">
+          <span>
+            Client: <Link href={`/crm/${invoice.companyId}`} className="font-medium text-slate-900 underline">{invoice.companyName || "Open client"}</Link>
+          </span>
+          {invoice.projectId ? (
+            <span>
+              Project: <Link href={`/projects/${invoice.projectId}`} className="font-medium text-slate-900 underline">Open project</Link>
+            </span>
+          ) : null}
+        </p>
+      ) : null}
 
       {message ? <p className="rounded-xl bg-slate-100 px-3 py-2 text-sm text-slate-800">{message}</p> : null}
 
@@ -285,6 +305,14 @@ export function InvoiceEditor({ invoiceId }: { invoiceId?: string }) {
             <input className={input} placeholder="Reason" value={cancelReason} onChange={(e) => setCancelReason(e.target.value)} />
             <button disabled={busy || cancelReason.trim().length < 3} onClick={cancel} className="rounded-xl bg-rose-700 px-4 py-2 text-sm font-medium text-white disabled:opacity-50">Cancel invoice</button>
           </div>
+        </section>
+      ) : null}
+
+      {canDelete && invoice && !isDraft && invoice.paidPaise === 0 && !invoice.creditNote ? (
+        <section className="space-y-2 rounded-xl border border-rose-200 p-4">
+          <h2 className="text-sm font-semibold text-rose-800">Delete invoice</h2>
+          <p className="text-xs text-slate-600">For tests and mistakes. Admins only. Not possible once a payment or credit note exists.</p>
+          <button disabled={busy} onClick={removeForGood} className="rounded-xl border border-rose-300 px-4 py-2 text-sm font-medium text-rose-700 disabled:opacity-50">Delete invoice</button>
         </section>
       ) : null}
 

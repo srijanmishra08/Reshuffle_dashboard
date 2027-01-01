@@ -5,6 +5,7 @@ import { eq } from "drizzle-orm";
 import { createCompany } from "../companies";
 import { createDeal, getDeal, listDeals, pipelineSummary, saveDiagnosis, transitionDeal, updateDeal } from "../deals";
 import { canTransitionDeal } from "@/server/models/deals";
+import { listStaff } from "../staff";
 
 const ctx = { orgId: "default", userId: "user-1" };
 let db: Db;
@@ -34,7 +35,117 @@ describe("deal stage rules", () => {
   });
 });
 
+describe("lead owners", () => {
+  const person = (id: string, name: string, role = "MEMBER", orgId = "default", active = true) =>
+    ({ id, name, email: `${id}@example.test`, role, orgId, active, createdAt: new Date(), updatedAt: new Date() });
+
+  it("assigns a lead to a team member, shows their name, and refuses anyone else", async () => {
+    await db.insert(schema.user).values([
+      person("own-sales", "Sales Staff One"),
+      person("own-admin", "Admin Person", "ADMIN"),
+      person("own-client", "A Client", "CLIENT"),
+      person("own-gone", "Left The Team", "MEMBER", "default", false),
+      person("own-other", "Other Org Person", "MEMBER", "other"),
+    ]);
+
+    const deal = must(await createDeal(db, ctx, { companyName: "Owner Co", title: "Owned", ownerId: "own-sales" }));
+    expect(deal.ownerId).toBe("own-sales");
+    expect(deal.ownerName).toBe("Sales Staff One");
+    expect(must(await listDeals(db, ctx)).find((d) => d.id === deal.id)?.ownerName).toBe("Sales Staff One");
+    expect(must(await listDeals(db, ctx, { ownerId: "own-sales" })).map((d) => d.id)).toEqual([deal.id]);
+
+    const reassigned = must(await updateDeal(db, ctx, deal.id, { ownerId: "own-admin" }));
+    expect(reassigned.ownerName).toBe("Admin Person");
+
+    for (const bad of ["own-client", "own-gone", "own-other", "nobody"]) {
+      expect((await updateDeal(db, ctx, deal.id, { ownerId: bad })).ok, bad).toBe(false);
+      expect((await createDeal(db, ctx, { companyName: "Owner Co", title: "x", ownerId: bad })).ok, bad).toBe(false);
+    }
+  });
+
+  it("lists the active team members of the organisation only", async () => {
+    const staff = must(await listStaff(db, ctx)).map((m) => m.id);
+    expect(staff).toEqual(expect.arrayContaining(["own-sales", "own-admin"]));
+    expect(staff).not.toContain("own-client");
+    expect(staff).not.toContain("own-gone");
+    expect(staff).not.toContain("own-other");
+  });
+});
+
+describe("deal modules", () => {
+  async function addModule(name: string, orgId = ctx.orgId, defaultPricePaise = 0) {
+    const id = `mod-${name}`;
+    await db.insert(schema.modulesLibrary).values({ id, orgId, name, defaultPricePaise });
+    return id;
+  }
+
+  it("prices a lead from its modules when no value is sent, and keeps a value that is sent", async () => {
+    const pos = await addModule("POS", ctx.orgId, 2_500_000);
+    const stock = await addModule("Stock", ctx.orgId, 1_000_000);
+    const auto = must(await createDeal(db, ctx, { companyName: "Sku Co", title: "Sku", moduleIds: [pos, stock, pos] }));
+    expect(auto.valuePaise).toBe(3_500_000);
+    const typed = must(await createDeal(db, ctx, { companyName: "Sku Co", title: "Negotiated", moduleIds: [pos], valuePaise: 1_800_000 }));
+    expect(typed.valuePaise).toBe(1_800_000);
+    const none = must(await createDeal(db, ctx, { companyName: "Sku Co", title: "No modules" }));
+    expect(none.valuePaise).toBe(0);
+  });
+
+  it("attaches chosen modules to a new lead and returns them on the deal and the board list", async () => {
+    const billing = await addModule("Billing");
+    const crm = await addModule("CRM");
+    const deal = must(await createDeal(db, ctx, { companyName: "Module Lead Co", title: "Module lead", moduleIds: [crm, billing, crm] }));
+    expect(deal.modules.map((m) => m.name)).toEqual(["Billing", "CRM"]);
+    const listed = must(await listDeals(db, ctx)).find((d) => d.id === deal.id);
+    expect(listed?.modules.map((m) => m.name)).toEqual(["Billing", "CRM"]);
+  });
+
+  it("replaces the module list on update and leaves it alone when not sent", async () => {
+    const inventory = await addModule("Inventory");
+    const reports = await addModule("Reports");
+    const deal = must(await createDeal(db, ctx, { companyName: "Swap Co", title: "Swap", moduleIds: [inventory] }));
+    expect(must(await updateDeal(db, ctx, deal.id, { moduleIds: [reports] })).modules.map((m) => m.name)).toEqual(["Reports"]);
+    expect(must(await updateDeal(db, ctx, deal.id, { title: "Renamed" })).modules.map((m) => m.name)).toEqual(["Reports"]);
+    expect(must(await updateDeal(db, ctx, deal.id, { moduleIds: [] })).modules).toEqual([]);
+  });
+
+  it("rejects an unknown module or one from another organisation", async () => {
+    const foreign = await addModule("Foreign", "other");
+    expect((await createDeal(db, ctx, { companyName: "Bad Mod Co", title: "x", moduleIds: ["nope"] })).ok).toBe(false);
+    expect((await createDeal(db, ctx, { companyName: "Bad Mod Co", title: "x", moduleIds: [foreign] })).ok).toBe(false);
+    const rows = await db.select().from(schema.companies).where(eq(schema.companies.name, "Bad Mod Co"));
+    expect(rows).toHaveLength(0);
+  });
+});
+
 describe("deals", () => {
+  it("creates a brand-new company from a typed lead name, as a PROSPECT with its sales node", async () => {
+    const deal = must(
+      await createDeal(db, ctx, { companyName: "  Brand New Sweets ", title: "Brand New Sweets", source: "Freelancer", referrer: "Asha" })
+    );
+    expect(deal.stage).toBe("LEAD");
+    expect(deal.company?.name).toBe("Brand New Sweets");
+    expect(deal.company?.lifecycle).toBe("PROSPECT");
+    const [company] = await db.select().from(schema.companies).where(eq(schema.companies.id, deal.companyId));
+    expect(company.source).toBe("Freelancer");
+    expect(company.referrer).toBe("Asha");
+    expect(company.ownerId).toBe(ctx.userId);
+    // The Client outreach page reads these from the list.
+    const listed = must(await listDeals(db, ctx)).find((d) => d.id === deal.id);
+    expect(listed).toMatchObject({ source: "Freelancer", referrer: "Asha", companyName: "Brand New Sweets", nextFollowUp: null });
+  });
+
+  it("reuses an existing company when the typed name matches, ignoring case", async () => {
+    const before = await db.select().from(schema.companies);
+    const deal = must(await createDeal(db, ctx, { companyName: "fake dairy co", title: "Second project" }));
+    expect(deal.companyId).toBe(companyId);
+    expect((await db.select().from(schema.companies)).length).toBe(before.length);
+  });
+
+  it("needs either a company id or a lead name", async () => {
+    expect((await createDeal(db, ctx, { title: "Orphan" })).ok).toBe(false);
+    expect((await createDeal(db, ctx, { companyName: "   ", title: "Blank" })).ok).toBe(false);
+  });
+
   it("rejects a deal for an unknown company", async () => {
     const res = await createDeal(db, ctx, { companyId: "nope", title: "X" });
     expect(res.ok).toBe(false);

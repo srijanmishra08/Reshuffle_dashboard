@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { getDb } from "@/server/db/client";
-import { requireStaff } from "@/server/authz";
+import { requireSalesAccess } from "@/server/authz";
 import { respond } from "@/server/lib/result";
 import { readJson, toContext } from "@/server/lib/route";
 import { setNextActionDone } from "@/server/services/interactions";
@@ -11,7 +11,7 @@ type RouteContext = { params: Promise<{ id: string; interactionId: string }> };
 
 /** Body: { done: boolean } marks the interaction's next action done or reopens it. */
 export async function PATCH(request: NextRequest, context: RouteContext) {
-  const guard = await requireStaff();
+  const guard = await requireSalesAccess();
   if (!guard.ok) {
     return guard.response;
   }

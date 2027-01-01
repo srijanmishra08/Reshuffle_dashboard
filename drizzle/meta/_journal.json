@@ -120,6 +120,111 @@
       "when": 1794819368443,
       "tag": "0016_burly_lady_deathstrike",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1794819728909,
+      "tag": "0017_steep_polaris",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1794828412160,
+      "tag": "0018_warm_the_call",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1794829111863,
+      "tag": "0019_greedy_goblin_queen",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1794907200426,
+      "tag": "0020_shiny_enchantress",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1794913599025,
+      "tag": "0021_last_white_queen",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1794914324967,
+      "tag": "0022_cute_lord_hawal",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1794917583534,
+      "tag": "0023_pink_whiplash",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1794989668805,
+      "tag": "0024_deal_modules",
+      "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1794992475369,
+      "tag": "0025_drop_verticals",
+      "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1794992693058,
+      "tag": "0026_company_modules",
+      "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1795022796803,
+      "tag": "0027_sales_nodes",
+      "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1795023077598,
+      "tag": "0028_questionnaire_deal",
+      "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1795023192996,
+      "tag": "0029_event_registration_lead",
+      "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1795077637246,
+      "tag": "0030_opposite_taskmaster",
+      "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1795078138124,
+      "tag": "0031_outbound_mail",
+      "breakpoints": true
     }
   ]
 }

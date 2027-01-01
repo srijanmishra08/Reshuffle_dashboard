@@ -2,8 +2,6 @@ export type Lifecycle = "PROSPECT" | "ONBOARDING" | "ACTIVE" | "MAINTENANCE" | "
 
 export const lifecycleStages: Lifecycle[] = ["PROSPECT", "ONBOARDING", "ACTIVE", "MAINTENANCE", "CLOSED"];
 
-export type Vertical = { id: string; name: string };
-
 export type Company = {
   id: string;
   name: string;
@@ -11,8 +9,8 @@ export type Company = {
   gstin: string | null;
   stateCode: string | null;
   address: string | null;
-  verticalId: string | null;
-  verticalName: string | null;
+  /** Modules (SKUs) on the client's deals that are not lost. */
+  modules: { id: string; name: string }[];
   website: string | null;
   lifecycle: Lifecycle;
   ownerId: string | null;
@@ -41,6 +39,7 @@ export type Interaction = {
   companyId: string;
   contactId: string | null;
   contactName: string | null;
+  dealId: string | null;
   type: "CALL" | "MEETING" | "WHATSAPP" | "EMAIL" | "NOTE" | "SITE_VISIT";
   summary: string;
   at: string;
@@ -51,6 +50,7 @@ export type Interaction = {
 
 export type Meeting = {
   id: string;
+  dealId: string | null;
   title: string;
   at: string;
   location: string | null;
@@ -60,11 +60,16 @@ export type Meeting = {
 
 export type FollowUp = {
   id: string;
+  /** `TOUCH`: a next action logged on the client. `LEAD`: the follow-up date on an open deal. */
+  kind: "TOUCH" | "LEAD";
   companyId: string;
   companyName: string;
+  dealId: string | null;
   nextAction: string | null;
   nextActionAt: string;
+  allDay: boolean;
   type: string;
+  href: string;
 };
 
 export function formatDate(value: string | null | undefined): string {

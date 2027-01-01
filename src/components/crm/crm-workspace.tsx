@@ -10,7 +10,6 @@ import {
   type Company,
   type FollowUp,
   type Lifecycle,
-  type Vertical,
 } from "@/lib/crm-types";
 import { FollowUpsPanel } from "@/components/crm/followups-panel";
 import { LifecycleBoard } from "@/components/crm/lifecycle-board";
@@ -19,16 +18,16 @@ const inputClass = "rounded-xl border border-slate-200 bg-white px-3 py-2 text-s
 
 export function CrmWorkspace() {
   const [companies, setCompanies] = useState<Company[]>([]);
-  const [verticals, setVerticals] = useState<Vertical[]>([]);
+  const [moduleOptions, setModuleOptions] = useState<{ id: string; name: string }[]>([]);
   const [followUps, setFollowUps] = useState<FollowUp[]>([]);
   const [view, setView] = useState<"table" | "board">("table");
   const [q, setQ] = useState("");
   const [lifecycle, setLifecycle] = useState("");
-  const [verticalId, setVerticalId] = useState("");
+  const [moduleId, setModuleId] = useState("");
   const [message, setMessage] = useState("");
   const [newName, setNewName] = useState("");
-  const [newVertical, setNewVertical] = useState("");
   const [newSource, setNewSource] = useState("");
+  const [newModules, setNewModules] = useState<string[]>([]);
 
   // Only the newest load may write state; older (out-of-order) responses are dropped.
   const loadSeq = useRef(0);
@@ -38,7 +37,7 @@ export function CrmWorkspace() {
     const params = new URLSearchParams();
     if (q) params.set("q", q);
     if (lifecycle) params.set("lifecycle", lifecycle);
-    if (verticalId) params.set("verticalId", verticalId);
+    if (moduleId) params.set("moduleId", moduleId);
 
     const [companyRows, followUpRows] = await Promise.all([
       api<Company[]>(`/api/companies?${params.toString()}`),
@@ -47,10 +46,10 @@ export function CrmWorkspace() {
     if (seq !== loadSeq.current) return;
     setCompanies(companyRows);
     setFollowUps(followUpRows);
-  }, [q, lifecycle, verticalId]);
+  }, [q, lifecycle, moduleId]);
 
   useEffect(() => {
-    void api<Vertical[]>("/api/verticals").then(setVerticals).catch(() => setMessage("Could not load verticals"));
+    void api<{ id: string; name: string }[]>("/api/modules?active=true").then(setModuleOptions).catch(() => setMessage("Could not load modules"));
   }, []);
 
   useEffect(() => {
@@ -65,7 +64,7 @@ export function CrmWorkspace() {
       if (document.visibilityState === "visible") {
         void load().catch(() => setMessage("Could not refresh. Showing the last loaded data."));
       }
-    }, 30000);
+    }, 60000);
     return () => window.clearInterval(poll);
   }, [load]);
 
@@ -74,14 +73,26 @@ export function CrmWorkspace() {
     try {
       await api<Company>("/api/companies", {
         method: "POST",
-        ...jsonBody({ name: newName, verticalId: newVertical || undefined, source: newSource || undefined }),
+        ...jsonBody({ name: newName, source: newSource || undefined, moduleIds: newModules }),
       });
       setNewName("");
       setNewSource("");
+      setNewModules([]);
       setMessage("Company added.");
       await load();
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Could not add company");
+    }
+  }
+
+  async function deleteCompany(company: Company) {
+    if (!window.confirm(`Delete ${company.name}? It will be removed from the client list. Its deals, invoices and history are kept.`)) return;
+    try {
+      await api(`/api/companies/${company.id}`, { method: "DELETE" });
+      setMessage(`${company.name} deleted.`);
+      await load();
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Could not delete the client");
     }
   }
 
@@ -107,23 +118,38 @@ export function CrmWorkspace() {
             <input required value={newName} onChange={(e) => setNewName(e.target.value)} placeholder="Company name" className={`${inputClass} mt-1 w-full`} />
           </label>
           <label className="text-xs font-medium text-slate-600">
-            Vertical
-            <select value={newVertical} onChange={(e) => setNewVertical(e.target.value)} className={`${inputClass} mt-1 block`}>
-              <option value="">None</option>
-              {verticals.map((v) => (
-                <option key={v.id} value={v.id}>{v.name}</option>
-              ))}
-            </select>
-          </label>
-          <label className="text-xs font-medium text-slate-600">
             Source
             <input value={newSource} onChange={(e) => setNewSource(e.target.value)} placeholder="Referral, event..." className={`${inputClass} mt-1 block`} />
           </label>
+          {moduleOptions.length > 0 ? (
+            <fieldset className="w-full text-xs font-medium text-slate-600">
+              <legend className="mb-1">Modules (SKUs), optional</legend>
+              <div className="flex flex-wrap gap-1.5">
+                {moduleOptions.map((m) => {
+                  const on = newModules.includes(m.id);
+                  return (
+                    <label
+                      key={m.id}
+                      className={`cursor-pointer rounded-full border px-2.5 py-1 text-xs font-normal ${on ? "border-slate-900 bg-slate-900 text-white" : "border-slate-300 bg-white text-slate-700"}`}
+                    >
+                      <input
+                        type="checkbox"
+                        className="sr-only"
+                        checked={on}
+                        onChange={() => setNewModules(on ? newModules.filter((id) => id !== m.id) : [...newModules, m.id])}
+                      />
+                      {m.name}
+                    </label>
+                  );
+                })}
+              </div>
+            </fieldset>
+          ) : null}
           <button type="submit" className="rounded-xl bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800">
             Add
           </button>
         </form>
-        <FollowUpsPanel items={followUps} />
+        <FollowUpsPanel items={followUps} onChanged={() => void load().catch((error: Error) => setMessage(error.message))} />
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
@@ -134,10 +160,10 @@ export function CrmWorkspace() {
             <option key={stage} value={stage}>{stage}</option>
           ))}
         </select>
-        <select value={verticalId} onChange={(e) => setVerticalId(e.target.value)} className={inputClass}>
-          <option value="">All verticals</option>
-          {verticals.map((v) => (
-            <option key={v.id} value={v.id}>{v.name}</option>
+        <select value={moduleId} onChange={(e) => setModuleId(e.target.value)} className={inputClass}>
+          <option value="">All modules</option>
+          {moduleOptions.map((m) => (
+            <option key={m.id} value={m.id}>{m.name}</option>
           ))}
         </select>
         <div className="ml-auto inline-flex overflow-hidden rounded-xl border border-slate-200 text-sm">
@@ -165,15 +191,16 @@ export function CrmWorkspace() {
               <tr>
                 <th className="px-4 py-3">Company</th>
                 <th className="px-4 py-3">Lifecycle</th>
-                <th className="px-4 py-3">Vertical</th>
+                <th className="px-4 py-3">Modules</th>
                 <th className="px-4 py-3">Source</th>
                 <th className="px-4 py-3">Next action</th>
+                <th className="px-4 py-3 text-right">Actions</th>
               </tr>
             </thead>
             <tbody>
               {companies.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="px-4 py-6 text-center text-slate-500">No companies yet.</td>
+                  <td colSpan={6} className="px-4 py-6 text-center text-slate-500">No companies yet.</td>
                 </tr>
               ) : null}
               {companies.map((company) => (
@@ -182,10 +209,14 @@ export function CrmWorkspace() {
                     <Link href={`/crm/${company.id}`} className="font-medium text-slate-900 hover:underline">{company.name}</Link>
                   </td>
                   <td className="px-4 py-3">{company.lifecycle}</td>
-                  <td className="px-4 py-3">{company.verticalName ?? ""}</td>
+                  <td className="px-4 py-3">{company.modules.map((m) => m.name).join(", ")}</td>
                   <td className="px-4 py-3">{company.source ?? ""}</td>
                   <td className={`px-4 py-3 ${isOverdue(company.nextActionAt) ? "font-medium text-red-700" : ""}`}>
                     {formatDate(company.nextActionAt)}
+                  </td>
+                  <td className="whitespace-nowrap px-4 py-3 text-right">
+                    <Link href={`/crm/${company.id}`} className="text-xs font-medium text-slate-700 hover:underline">Edit</Link>
+                    <button type="button" onClick={() => void deleteCompany(company)} className="ml-3 text-xs font-medium text-rose-700 hover:underline">Delete</button>
                   </td>
                 </tr>
               ))}
