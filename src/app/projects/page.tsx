@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { DashboardShell } from "@/components/dashboard-shell";
 import { PipelineBoard } from "@/components/pipeline-board";
 import { DeliveryProjectList } from "@/components/projects/delivery-project-list";
@@ -35,6 +36,7 @@ export default function ProjectsPage() {
 
   return (
     <DashboardShell title="Project Management" subtitle="Execution cockpit for milestones, tasks, and owners.">
+      <Link className="mb-4 inline-block text-sm font-semibold text-teal-800 underline" href="/company?source=Portfolio">Browse published work →</Link>
       <div className="space-y-8">
         <section className="space-y-2">
           <h2 className="text-sm font-semibold uppercase text-slate-500">Delivery projects</h2>

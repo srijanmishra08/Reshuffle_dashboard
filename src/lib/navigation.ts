@@ -1,6 +1,7 @@
 import type { LucideIcon } from "lucide-react";
 import {
   Briefcase,
+  Network,
   CalendarDays,
   Contact,
   Handshake,
@@ -31,6 +32,12 @@ export const moduleNav: ModuleNavItem[] = [
     href: "/",
     description: "Executive command center and KPIs.",
     icon: LayoutDashboard,
+  },
+  {
+    title: "Company",
+    href: "/company",
+    description: "Workflow, portfolio and department resources.",
+    icon: Network,
   },
   {
     title: "Clients",
