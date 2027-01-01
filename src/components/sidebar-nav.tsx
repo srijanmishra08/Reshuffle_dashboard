@@ -58,6 +58,8 @@ export function SidebarNav() {
         {overviewItem.title}
       </Link>
 
+      <Link href="/hq" className="block rounded-xl px-3 py-2.5 text-sm font-semibold text-teal-800 hover:bg-teal-50">Company HQ</Link>
+
       {departments.map((department) => {
         const Icon = department.icon;
         const open = isOpen(department.key);
@@ -146,6 +148,7 @@ export function MobileNav() {
         <Link href="/" className={cn(chip, pathname === "/" ? "border-slate-900 bg-slate-900 text-white" : "border-slate-200 bg-white text-slate-700")}>
           Overview
         </Link>
+        <Link href="/hq" className={cn(chip, "border-teal-200 bg-teal-50 text-teal-800")}>Company HQ</Link>
         {departments.map((d) => (
           <Link
             key={d.key}

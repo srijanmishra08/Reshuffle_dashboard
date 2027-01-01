@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { departmentKeys } from "@/lib/hq-types";
 import { roleValues } from "@/server/roles";
 
 export const roleLabels: Record<(typeof roleValues)[number], string> = {
@@ -6,6 +7,7 @@ export const roleLabels: Record<(typeof roleValues)[number], string> = {
   MANAGER: "Manager",
   MEMBER: "Team member",
   SALES: "Sales staff",
+  DEPARTMENT: "Department workspace",
   CLIENT: "Client",
   AGENCY: "Partner agency",
   FREELANCER: "Freelancer",
@@ -25,6 +27,7 @@ export const accessInputSchema = z.object({
   companyId: optionalId,
   freelancerId: optionalId,
   agencyId: optionalId,
+  department: z.union([z.enum(departmentKeys), z.literal("")]).nullable().optional(),
 });
 
 export const accessRevokeSchema = z.object({ email: z.string().trim().toLowerCase().min(3).max(200) });

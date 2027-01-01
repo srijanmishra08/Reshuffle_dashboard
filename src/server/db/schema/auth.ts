@@ -68,6 +68,7 @@ export const allowedEmails = pgTable("allowed_emails", {
   email: text("email").primaryKey(),
   orgId: text("org_id").notNull().default("default"),
   role: text("role").notNull().default("MEMBER"),
+  department: text("department"),
   companyId: text("company_id").references(() => companies.id, { onDelete: "cascade" }),
   freelancerId: text("freelancer_id").references(() => legacyFreelancers.id, { onDelete: "cascade" }),
   agencyId: text("agency_id").references(() => agencies.id, { onDelete: "cascade" }),

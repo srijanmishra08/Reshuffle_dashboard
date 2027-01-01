@@ -1,4 +1,4 @@
-export const roleValues = ["ADMIN", "MANAGER", "MEMBER", "SALES", "FREELANCER", "CLIENT", "AGENCY"] as const;
+export const roleValues = ["ADMIN", "MANAGER", "MEMBER", "SALES", "DEPARTMENT", "FREELANCER", "CLIENT", "AGENCY"] as const;
 export type Role = (typeof roleValues)[number];
 
 export function isRole(value: unknown): value is Role {
@@ -7,6 +7,7 @@ export function isRole(value: unknown): value is Role {
 
 /** Internal team. Freelancers, clients and partner agencies are outside it and use their own portals. */
 export const STAFF: readonly Role[] = ["ADMIN", "MANAGER", "MEMBER"];
+export const HQ_ACCESS: readonly Role[] = [...STAFF, "DEPARTMENT"];
 export const MANAGERS: readonly Role[] = ["ADMIN", "MANAGER"];
 export const ADMIN_ONLY: readonly Role[] = ["ADMIN"];
 
@@ -44,6 +45,8 @@ export function homeFor(role: Role): string {
       return "/agency";
     case "SALES":
       return "/sales";
+    case "DEPARTMENT":
+      return "/hq";
     default:
       return "/";
   }
