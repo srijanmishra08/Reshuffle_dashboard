@@ -31,7 +31,7 @@ export default async function HqPage() {
             <div><SignOutButton /></div>
           </div>
         </header>
-        {result.ok ? <HqWorkspace initialRecords={result.data.map((r) => ({ ...r, createdAt: r.createdAt.toISOString() }))} canImport={user.role === "ADMIN"} /> : <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-4">{result.error}</p>}
+        {result.ok ? <HqWorkspace scope={user.role === "DEPARTMENT" ? user.department : undefined} initialRecords={result.data.map((r) => ({ ...r, createdAt: r.createdAt.toISOString() }))} canImport={user.role === "ADMIN"} /> : <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-4">{result.error}</p>}
       </div>
     </main>
   );

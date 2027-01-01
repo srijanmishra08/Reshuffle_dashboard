@@ -1,3 +1,4 @@
+import { DepartmentHistory } from "@/components/department-history";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { DashboardShell } from "@/components/dashboard-shell";
@@ -31,6 +32,7 @@ export default async function DepartmentPage({ params }: { params: Promise<{ dep
             );
           })}
         </div>
+        <DepartmentHistory dept={department.key} />
       </div>
     </DashboardShell>
   );

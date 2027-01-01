@@ -2,10 +2,11 @@ import Link from "next/link";
 import { DashboardShell } from "@/components/dashboard-shell";
 import { requirePageRole } from "@/server/authz";
 import { STAFF } from "@/server/roles";
-import { directory } from "@/server/company-directory";
+import { listHq } from "@/server/services/hq";
+import { getDb } from "@/server/db/client";
 import type { Resource } from "@/server/company-policy";
 import portfolio from "./portfolio.json";
-import { Access } from "./access";
+
 
 const flow = [
   [["Clients", "/crm", "Qualify the brief"], ["Sales", "/sales", "Agree scope and terms"]],
@@ -35,23 +36,29 @@ function Workflow() {
 export default async function Company({ searchParams }: { searchParams: Promise<{ source?: string; q?: string }> }) {
   const user = await requirePageRole(STAFF, "/company");
   if (!user) return <p>Internal staff access required.</p>;
-  const { rows, ready, members, department } = await directory(user);
-  const admin = user.role === "ADMIN";
-  const all: Resource[] = [...portfolio, ...rows];
+  const result = await listHq(getDb(),user);
+  const rows: Resource[] = result.ok ? result.data.filter(r=>r.source !== "reshxffle.com").map(r=>({
+    title:r.title, source:({drive:"Drive",github:"GitHub",notion:"Notion",library:"Library"} as Record<string,string>)[r.source] ?? r.source,
+    department:r.department ?? "Unassigned", url:r.sourceUrl ?? "/hq", detail:r.summary
+  })) : [];
+  const published = result.ok ? result.data.filter(r=>r.source === "reshxffle.com").map(r=>{
+    const match = portfolio.find(p=>p.title === r.title);
+    return {title:r.title,detail:match?.detail ?? r.summary,url:r.sourceUrl ?? "/hq",source:"Portfolio",
+      site:match?.site,caseStudy:match?.caseStudy,department:"Shared"};
+  }) : [];
+  const all: Resource[] = [...published, ...rows];
   const params = await searchParams;
   const sources = ["All", ...new Set(all.map(r => r.source))];
   const selected = params.source && sources.includes(params.source) ? params.source : "All";
   const query = typeof params.q === "string" ? params.q.trim() : "";
   const matches = all.filter(r => [r.title,r.department,r.detail,r.source].join(" ").toLowerCase().includes(query.toLowerCase()));
   const results = matches.filter(r => selected === "All" || r.source === selected);
-  return <DashboardShell title="Company" subtitle="ReShuffle workflow and source directory · 1 January 2027">
+  return <DashboardShell title="Company" subtitle="ReShuffle workflow and live HQ directory">
     <Workflow />
-    {admin && (ready ? <Access members={members} /> : <p className="mb-4 rounded-lg bg-amber-50 p-3 text-sm">
-      Database import pending. {rows.length} local references visible to admins only.
-    </p>)}
+    <Link className="mb-4 inline-block text-teal-800 underline" href="/hq">Open HQ and review sources →</Link>
     <div className="flex flex-wrap items-center justify-between gap-2">
       <h3 className="text-lg font-semibold">Directory · {results.length}</h3>
-      <span className="text-sm text-slate-600">{admin ? "Admin" : department || "Shared only"}</span>
+      <span className="text-sm text-slate-600">{user.role}</span>
     </div>
     <p className="mt-1 text-sm text-slate-600">Published work is separate from delivery status. Linked sources retain their own permissions.</p>
     <form className="my-4 flex gap-2">
@@ -67,7 +74,7 @@ export default async function Company({ searchParams }: { searchParams: Promise<
     </nav>
     {!results.length && <Link href="/company" className="underline">No matches. Clear search and filters</Link>}
     <ul className="grid gap-3 lg:grid-cols-2">
-      {results.map(r => <li key={r.title+r.url} className="flex flex-col rounded-xl border border-slate-200 bg-white p-4 [overflow-wrap:anywhere]">
+      {results.map(r => <li key={r.source+r.department+r.title+r.url+r.detail} className="flex flex-col rounded-xl border border-slate-200 bg-white p-4 [overflow-wrap:anywhere]">
         <small className="font-medium text-teal-800">{r.source} · {r.department}</small>
         <h4 className="my-1 font-semibold">{r.title}</h4>
         <p className="mb-3 text-sm text-slate-600">{r.detail}</p>
