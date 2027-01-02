@@ -36,6 +36,26 @@ export default function LoginPage() {
         >
           {busy ? "Redirecting..." : "Continue with Google"}
         </button>
+        <form className="mt-6 space-y-3 border-t border-slate-200 pt-5" onSubmit={async event => {
+          event.preventDefault();
+          const form = new FormData(event.currentTarget);
+          setBusy(true);
+          setError(null);
+          try {
+            const result = await authClient.signIn.email({
+              email: String(form.get("email")).trim().toLowerCase(),
+              password: String(form.get("password")), rememberMe: false,
+            });
+            if (!result.error) { window.location.assign("/hq"); return; }
+            setError("Check the department username and password.");
+          } catch { setError("Could not connect. Try again."); }
+          setBusy(false);
+        }}>
+          <h2 className="font-semibold">Department sign-in</h2>
+          <input className="w-full rounded-lg border p-3" name="email" type="email" aria-label="Department username" placeholder="Department username" required autoComplete="username" />
+          <input className="w-full rounded-lg border p-3" name="password" type="password" aria-label="Password" placeholder="Password" required autoComplete="current-password" />
+          <button disabled={busy} className="w-full rounded-lg border p-3 font-medium">Open Company HQ</button>
+        </form>
         {error ? <p className="mt-3 text-sm text-red-600">{error}</p> : null}
         <p className="mt-4 text-xs text-slate-400">Access is limited to emails we have approved. If yours does not work, ask your Reshuffle contact.</p>
         <p className="mt-2 text-xs text-slate-400"><Link href="/privacy" className="underline">Privacy policy</Link></p>

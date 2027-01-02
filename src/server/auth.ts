@@ -23,6 +23,8 @@ function createAuth() {
         verification: schema.verification,
       },
     }),
+    emailAndPassword: { enabled: true, disableSignUp: true },
+    disabledPaths: ["/sign-up/email", "/set-password", "/change-password", "/request-password-reset", "/reset-password"],
     socialProviders: {
       google: {
         clientId: process.env.GOOGLE_CLIENT_ID ?? "",
