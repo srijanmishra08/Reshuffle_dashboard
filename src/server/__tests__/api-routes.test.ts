@@ -81,6 +81,7 @@ const ADMIN_ONLY_FILES = [
   "/src/app/api/settings/route.ts",
   "/src/app/api/access/route.ts",
   "/src/app/api/hq/import/route.ts",
+  "/src/app/api/hq/logins/route.ts",
   "/src/app/api/hq/[id]/visibility/route.ts",
   "/src/app/api/agencies/route.ts",
   "/src/app/api/agencies/[id]/route.ts",
@@ -531,3 +532,27 @@ describe("invoice software upload", () => {
     expect(res.status).toBe(401);
   });
 });
+
+it("issues six isolated department passwords once and rejects cross-origin requests", async () => {
+  const { POST } = await import("@/app/api/hq/logins/route");
+  const { schema } = await import("@/server/db/client");
+  const { verifyPassword } = await import("better-auth/crypto");
+  const { eq } = await import("drizzle-orm");
+  signIn("ADMIN", "issue");
+  const now = new Date();
+  await db.insert(schema.user).values({ id: "ADMIN-issue", name: "Founder", email: "issuer@example.test", role: "ADMIN", orgId: "issue", createdAt: now, updatedAt: now });
+  const send = (origin = "https://example.test") => POST(new Request("https://example.test/api/hq/logins", {
+    method: "POST", headers: { origin, "x-hq-action": "issue-missing" },
+  }));
+  expect((await send("https://other.test")).status).toBe(403);
+  const response = await send();
+  expect(response.headers.get("cache-control")).toContain("no-store");
+  const { credentials } = await response.json();
+  expect(credentials).toHaveLength(6);
+  const rows = await db.select().from(schema.user).innerJoin(schema.account, eq(schema.user.id, schema.account.userId)).where(eq(schema.user.orgId, "issue"));
+  expect(rows).toHaveLength(6);
+  for (const row of rows) expect(row.user.role).toBe("DEPARTMENT");
+  const hash = rows.find(row => row.user.email === credentials[0].email)?.account.password;
+  expect(await verifyPassword({ hash: hash!, password: credentials[0].password })).toBe(true);
+  expect((await (await send()).json()).credentials).toEqual([]);
+}, 30000);
