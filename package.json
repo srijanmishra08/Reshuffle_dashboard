@@ -5,10 +5,11 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
-    "vercel-build": "tsx scripts/migrate.ts --on-deploy && next build",
+    "vercel-build": "if [ \"$VERCEL_ENV\" = 'preview' ]; then npm run test:hq || exit 1; fi; tsx scripts/migrate.ts --on-deploy && next build",
     "start": "next start",
     "lint": "eslint",
     "test": "vitest run",
+    "test:hq": "vitest run src/server/__tests__/api-routes.test.ts src/server/services/__tests__/hq.test.ts --maxWorkers=1",
     "test:watch": "vitest",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx scripts/migrate.ts",

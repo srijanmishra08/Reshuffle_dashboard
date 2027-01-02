@@ -1,3 +1,4 @@
+import { DepartmentLogins } from "./department-logins";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getSessionUser } from "@/server/authz";
@@ -31,6 +32,7 @@ export default async function HqPage() {
             <div><SignOutButton /></div>
           </div>
         </header>
+        {user.role === "ADMIN" && <DepartmentLogins />}
         {result.ok ? <HqWorkspace scope={user.role === "DEPARTMENT" ? user.department : undefined} initialRecords={result.data.map((r) => ({ ...r, createdAt: r.createdAt.toISOString() }))} canImport={user.role === "ADMIN"} /> : <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-4">{result.error}</p>}
       </div>
     </main>

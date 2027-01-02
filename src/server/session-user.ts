@@ -43,7 +43,8 @@ export function bootstrapAdminEmails(): string[] {
 export async function resolveAccessForEmail(db: Db, email: string): Promise<{ role: Role; links: AccessLinks; active: boolean; department?: DepartmentKey; departmentOrgId?: string } | null> {
   const normalized = email.trim().toLowerCase();
 
-  if (bootstrapAdminEmails().includes(normalized)) {
+  const local = normalized.endsWith("@hq.reshuffle.invalid");
+  if (!local && bootstrapAdminEmails().includes(normalized)) {
     return { role: "ADMIN", links: NO_LINKS, active: true };
   }
 
@@ -65,6 +66,7 @@ export async function resolveAccessForEmail(db: Db, email: string): Promise<{ ro
   const row = rows[0];
   if (!row || !isRole(row.role)) return null;
   if (row.role === "DEPARTMENT" && !isDepartmentKey(row.department)) return null;
+  if (local && (row.role !== "DEPARTMENT" || !normalized.startsWith(row.department + "-"))) return null;
   return {
     role: row.role,
     ...(row.role === "DEPARTMENT" && isDepartmentKey(row.department) ? { department: row.department, departmentOrgId: row.orgId } : {}),

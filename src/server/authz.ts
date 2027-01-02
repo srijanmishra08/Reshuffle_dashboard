@@ -23,7 +23,8 @@ function deny(status: 401 | 403, error: string): Guard {
  * page and components of one page render share a single lookup instead of repeating it.
  */
 export const getRealSessionUser = cache(async (): Promise<AuthedUser | null> => {
-  const session = await getAuth().api.getSession({ headers: await headers() });
+  const requestHeaders = await headers();
+  const session = await getAuth().api.getSession({ headers: requestHeaders });
   const user = session?.user as
     | (NonNullable<typeof session>["user"] & { role?: string; orgId?: string; active?: boolean })
     | undefined;

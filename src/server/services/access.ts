@@ -59,6 +59,7 @@ export async function grantAccess(db: Db, ctx: ServiceContext, actorEmail: strin
   const parsed = accessInputSchema.safeParse(raw);
   if (!parsed.success) return fail("VALIDATION", parsed.error.issues[0]?.message ?? "Invalid access", parsed.error.flatten());
   const input = parsed.data;
+  if (input.email.toLowerCase().endsWith("@hq.reshuffle.invalid")) return fail("VALIDATION", "Issue department credentials from Company HQ");
   if (input.email === actorEmail.trim().toLowerCase()) return fail("CONFLICT", "You cannot change your own access");
   if (bootstrapAdminEmails().includes(input.email)) return fail("CONFLICT", "This email is an admin set in the server settings");
 
